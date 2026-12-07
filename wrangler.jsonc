@@ -1,13 +1,24 @@
 {
+  "$schema": "node_modules/wrangler/config-schema.json",
   "name": "standup-ai",
-  "compatibility_date": "2026-12-01",
-  "assets": {
-    "directory": "./public"
+  "main": "src/index.js",
+  "compatibility_date": "2025-01-01",
+
+  // Включва Workers Logs в Cloudflare dashboard
+  "observability": {
+    "enabled": true
   },
-  "routes": [
+
+  // KV за waitlist имейлите (ID-то се попълва след командата по-долу)
+  "kv_namespaces": [
     {
-      "pattern": "standup.vasko.blog",
-      "custom_domain": true
+      "binding": "WAITLIST",
+      "id": "ТВОЕТО_KV_NAMESPACE_ID"
     }
   ]
+
+  // По желание: собствен домейн
+  // "routes": [
+  //   { "pattern": "standup.vasko.blog", "custom_domain": true }
+  // ]
 }
