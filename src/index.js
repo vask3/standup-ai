@@ -326,18 +326,18 @@ const HTML = `<!DOCTYPE html>
           <span class="mono" style="color:var(--muted);font-size:11px;">rights-decoder v0.1</span>
         </div>
         <div class="demo-body">
-          <div class="bubble">"My school banned our LGBTQ+ club. Can they do that?"</div>
+          <div class="bubble">"My first-job manager changed next week's shift after posting it. Is that allowed?"</div>
           <h4>Your Rights (Plain English)</h4>
           <ul>
-            <li><b>1.</b> Public schools can't ban clubs based on viewpoint (Equal Access Act, 1984).</li>
-            <li><b>2.</b> If they allow <em>any</em> non-curricular club, they must allow all.</li>
-            <li><b>3.</b> First Amendment protects student speech unless it disrupts class.</li>
+            <li><b>1.</b> Scheduling rules depend on where you work and your age.</li>
+            <li><b>2.</b> Your workplace may have a policy for changing posted shifts.</li>
+            <li><b>3.</b> Check local labor rules before assuming what your employer can do.</li>
           </ul>
           <h4>Next Steps</h4>
           <ul>
-            <li><b>✓</b> Request the school's official club policy in writing.</li>
-            <li><b>✓</b> Find a faculty advisor — schools rarely deny clubs with one.</li>
-            <li><b>✓</b> Contact <a href="https://www.aclu.org" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">ACLU</a> or <a href="https://www.glsen.org" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">GLSEN</a> for a template demand letter.</li>
+            <li><b>✓</b> Save a copy of the original and updated schedules.</li>
+            <li><b>✓</b> Ask your manager which scheduling policy applies.</li>
+            <li><b>✓</b> If you're under 18, talk it through with a trusted adult or local worker-support service.</li>
           </ul>
           <div class="demo-foot">Demo output · Not legal advice · <a href="#mission" style="color:var(--accent);">Safety &amp; sources</a></div>
         </div>
@@ -522,10 +522,10 @@ const HTML = `<!DOCTYPE html>
               msg.className = 'ok';
               input.value = '';
             } else if (data.alreadyRegistered) {
-              msg.textContent = "You're already on the list, but we couldn't send the welcome email. Try again shortly.";
+              msg.textContent = "Your signup is saved, but we couldn't send the welcome email. Check the address or try again shortly.";
               msg.className = 'warn';
             } else {
-              msg.textContent = "You're on the list, but we couldn't send the welcome email. Try again shortly.";
+              msg.textContent = "Your signup is saved, but we couldn't send the welcome email. Check the address or try again shortly.";
               msg.className = 'warn';
             }
           } else {
@@ -703,7 +703,8 @@ async function sendWelcomeEmail(email, env) {
     });
 
     if (!response.ok) {
-      console.error('Resend email request failed with status:', response.status);
+      const details = (await response.text()).slice(0, 500);
+      console.error('Resend email request failed:', response.status, details);
       return false;
     }
     return true;
