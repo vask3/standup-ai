@@ -1,7 +1,9 @@
 {
   "name": "standup-ai",
-  "main": "src/index.js",
   "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  },
   "routes": [
     {
       "pattern": "standup.vasko.blog",
