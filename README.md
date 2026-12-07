@@ -4,6 +4,12 @@ The Cloudflare Worker serves the site at `standup.vasko.blog`. The waitlist uses
 the Cloudflare KV namespace bound as `KV` in `wrangler.jsonc` and sends a
 designed welcome email through Resend.
 
+The private news editor is available at `https://standup.vasko.blog/admin`.
+Set a unique `ADMIN_PASSWORD` of at least 16 characters as a Cloudflare Worker
+**Production runtime secret** to enable login. The editor stores posts and
+resized cover images in the existing KV namespace; images are limited to 1 MB.
+No extra storage service is required.
+
 Before sending welcome emails:
 
 1. Add `vasko.blog` in Resend and publish the DNS records Resend provides. Wait

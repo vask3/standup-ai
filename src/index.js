@@ -1,11 +1,14 @@
 // src/index.js
+import { ADMIN_HTML, handleAdminRequest, handlePublicNews } from './admin.js';
+
 /**
  * StandUp AI — Cloudflare Worker
- * Serves the marketing page + KV-backed waitlist and welcome email
+ * Serves the landing page, news, waitlist and password-protected news editor
  * @typedef {Object} Env
- * @property {KVNamespace} [KV] — KV binding for waitlist email storage
+ * @property {KVNamespace} KV — KV binding for waitlist and news storage
  * @property {string} [RESEND_API_KEY] — secret used to send welcome emails
  * @property {string} [RESEND_FROM] — verified sender address
+ * @property {string} [ADMIN_PASSWORD] — secret used to protect the news editor
  */
 
 // ============================================================
@@ -162,27 +165,16 @@ const HTML = `<!DOCTYPE html>
     .row h3 { margin: 0; font-size: 25px; line-height: 1.2; letter-spacing: -.035em; font-weight: 700; }
     .row p { margin: 0; color: var(--muted); }
 
-    /* Modules (dark) */
-    .dark { background: #1D3027; color: var(--paper); }
-    .dark h2 { color: var(--paper); }
-    .dark h2 .serif { color: #D6A18D; }
-    .modules { margin-top: 52px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-    .module {
-      border: 1px solid rgba(255, 254, 250, .16); border-radius: 13px; padding: 28px 26px 30px;
-      background: rgba(255, 254, 250, .035);
-      display: flex; flex-direction: column; gap: 14px; min-height: 305px;
-      transition: border-color .2s, background .2s, transform .2s, opacity .7s ease, translate .7s cubic-bezier(.2, .7, .2, 1);
-    }
-    .modules .module:nth-child(2) { transition-delay: 100ms; }
-    .modules .module:nth-child(3) { transition-delay: 200ms; }
-    .module:hover { border-color: rgba(214, 161, 141, .7); background: rgba(255, 254, 250, .07); transform: translateY(-3px); }
-    .module .big { font-size: 54px; line-height: 1; font-weight: 500; color: rgba(214, 161, 141, .72); font-family: 'Instrument Serif', Georgia, serif; }
-    .module h3 { margin: 0; font-size: 21px; letter-spacing: -.025em; }
-    .module p { margin: 0; color: rgba(246, 245, 240, .72); font-size: 14px; line-height: 1.7; }
-    .module .cta { margin-top: auto; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--accent); text-decoration: none; }
-    .module .cta::after { content: "→"; transition: transform .2s; }
-    .module:hover .cta::after { transform: translateX(4px); }
-    .dark .module .cta { color: #D6A18D; }
+    .news-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 42px; }
+    .news-card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--white); transition: transform .25s, box-shadow .25s; }
+    .news-card:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(29,43,36,.1); }
+    .news-card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; background: var(--paper-2); }
+    .news-copy { padding: 20px; }
+    .news-date { color: var(--accent); font: 10px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; }
+    .news-card h3 { margin: 10px 0 8px; font-size: 20px; line-height: 1.2; letter-spacing: -.03em; }
+    .news-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .news-body { margin-top: 12px !important; color: var(--ink) !important; white-space: pre-line; }
+    .news-empty { color: var(--muted); }
 
     /* Roadmap table */
     .roadmap { margin-top: 42px; overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--white); padding: 4px 20px; }
@@ -241,8 +233,7 @@ const HTML = `<!DOCTYPE html>
       .demo { animation: none; transform: none; }
       .row { grid-template-columns: 54px 1fr; gap: 8px 22px; }
       .row .num { grid-row: span 2; }
-      .modules { grid-template-columns: 1fr; }
-      .module { min-height: 250px; }
+      .news-grid { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 700px) {
       .wrap { padding: 0 20px; }
@@ -256,6 +247,7 @@ const HTML = `<!DOCTYPE html>
       .row { grid-template-columns: 42px 1fr; gap: 8px 16px; padding: 24px 0; }
       .row h3 { font-size: 21px; }
       .row p { grid-column: 2; font-size: 14px; }
+      .news-grid { grid-template-columns: 1fr; }
       .strip .wrap { justify-content: flex-start; gap: 8px 20px; }
       .roadmap { padding: 4px 10px; }
       .roadmap th, .roadmap td { padding: 14px 10px; }
@@ -286,10 +278,10 @@ const HTML = `<!DOCTYPE html>
         StandUp <span class="serif" style="color:var(--accent)">AI</span>
       </a>
       <nav class="main" aria-label="Main navigation">
-        <a href="#mission">Mission</a>
-        <a href="#modules">Modules</a>
+        <a href="#mission">Our purpose</a>
+        <a href="#news">News</a>
         <a href="#roadmap">Roadmap</a>
-        <a href="#contribute">Join Us</a>
+        <a href="#contribute">Get involved</a>
       </nav>
       <a href="#signup" class="btn sm">Join Waitlist</a>
     </div>
@@ -300,7 +292,7 @@ const HTML = `<!DOCTYPE html>
       <div>
         <div class="tag" aria-label="Status"><i></i><span class="mono">100% Free · Youth-Led · Launching 2027</span></div>
         <h1 id="hero-title">Know your rights.<br><span class="serif">Own your voice.</span></h1>
-        <p class="lead">StandUp AI is a non-profit, youth-built platform that translates complex laws, school policies, and digital rights into plain language—so teenagers can take informed civic action.</p>
+        <p class="lead">Young people face rules at school, at work and online—but those rules are hard to understand. StandUp AI turns them into clear, practical guidance, so you know your rights and what you can do next.</p>
 
         <form id="signup" class="signup" action="/api/waitlist" method="POST">
           <div class="signup-row">
@@ -357,7 +349,7 @@ const HTML = `<!DOCTYPE html>
   <section id="mission" aria-labelledby="mission-title">
     <div class="wrap">
       <p class="eyebrow mono">Why we exist</p>
-      <h2 id="mission-title">Laws affect teens every day — <span class="serif">nobody teaches us how to read them.</span></h2>
+      <h2 id="mission-title">Understand the rules that shape your life. <span class="serif">Know your rights. Decide what to do next.</span></h2>
 
       <div class="rows">
         <div class="row reveal">
@@ -379,30 +371,12 @@ const HTML = `<!DOCTYPE html>
     </div>
   </section>
 
-  <section id="modules" class="dark" aria-labelledby="modules-title">
+  <section id="news" aria-labelledby="news-title">
     <div class="wrap">
-      <p class="eyebrow mono">What we're building</p>
-      <h2 id="modules-title">Three tools <span class="serif">built for youth empowerment</span></h2>
-
-      <div class="modules">
-        <article class="module reveal">
-          <span class="big">01</span>
-          <h3>Rights Decoder</h3>
-          <p>Describe a situation at school, work, or online. Get a plain-language breakdown of key principles, what rules to check, and safe next steps — with citations.</p>
-          <a href="#signup" class="cta">Try the demo above</a>
-        </article>
-        <article class="module reveal">
-          <span class="big">02</span>
-          <h3>StandUp Simulator</h3>
-          <p>Practice calm, respectful, fact-based communication in realistic roleplay scenarios — talking to a principal, a boss, or a platform moderator — before doing it for real.</p>
-          <a href="#signup" class="cta">Join alpha testers</a>
-        </article>
-        <article class="module reveal">
-          <span class="big">03</span>
-          <h3>Civic Action Kit</h3>
-          <p>Turn an idea for a safer school or greener neighbourhood into a structured proposal, formal letter, petition template, or volunteer roadmap — ready to send.</p>
-          <a href="#signup" class="cta">Get templates early</a>
-        </article>
+      <p class="eyebrow mono">From StandUp AI</p>
+      <h2 id="news-title">News &amp; <span class="serif">updates</span></h2>
+      <div id="newsGrid" class="news-grid" aria-live="polite">
+        <p class="news-empty">The latest updates will appear here.</p>
       </div>
     </div>
   </section>
@@ -478,6 +452,53 @@ const HTML = `<!DOCTYPE html>
       const btn = document.getElementById('submitBtn');
       const msg = document.getElementById('formMessage');
       const honeypot = form.querySelector('[name="_hp"]');
+      const newsGrid = document.getElementById('newsGrid');
+
+      fetch('/api/news').then(response => {
+        if (!response.ok) throw new Error('Could not load updates');
+        return response.json();
+      }).then(({ posts }) => {
+        newsGrid.replaceChildren();
+        if (!posts.length) {
+          const empty = document.createElement('p');
+          empty.className = 'news-empty';
+          empty.textContent = 'New updates will be shared here soon.';
+          newsGrid.append(empty);
+          return;
+        }
+        posts.forEach(post => {
+          const card = document.createElement('article');
+          card.className = 'news-card reveal is-visible';
+          if (post.imageId) {
+            const image = document.createElement('img');
+            image.src = '/news-media/' + encodeURIComponent(post.imageId);
+            image.alt = '';
+            image.loading = 'lazy';
+            card.append(image);
+          }
+          const copy = document.createElement('div');
+          copy.className = 'news-copy';
+          const date = document.createElement('div');
+          date.className = 'news-date';
+          date.textContent = new Date(post.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+          const title = document.createElement('h3');
+          title.textContent = post.title;
+          const summary = document.createElement('p');
+          summary.textContent = post.summary;
+          const body = document.createElement('p');
+          body.className = 'news-body';
+          body.textContent = post.body;
+          copy.append(date, title, summary, body);
+          card.append(copy);
+          newsGrid.append(card);
+        });
+      }).catch(() => {
+        newsGrid.replaceChildren();
+        const unavailable = document.createElement('p');
+        unavailable.className = 'news-empty';
+        unavailable.textContent = 'Updates are temporarily unavailable.';
+        newsGrid.append(unavailable);
+      });
 
       const revealItems = document.querySelectorAll('.reveal');
       if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -557,6 +578,27 @@ export default {
     // ---- CORS preflight ----
     if (request.method === 'OPTIONS') {
       return corsResponse();
+    }
+
+    if (url.pathname === '/admin' && request.method === 'GET') {
+      return new Response(ADMIN_HTML, {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        },
+      });
+    }
+
+    if (url.pathname.startsWith('/api/admin/')) {
+      return handleAdminRequest(request, env);
+    }
+
+    if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/')) {
+      return handlePublicNews(request, env);
     }
 
     // ---- API: Waitlist ----
@@ -669,8 +711,8 @@ async function sendWelcomeEmail(email, env) {
           <tr><td style="padding:12px 36px 34px;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f5f0;border:1px solid #dce1d8;border-radius:11px;">
               <tr><td style="padding:20px 22px;">
-                <p style="margin:0 0 10px;color:#1d2b24;font-size:14px;font-weight:bold;">What we're building</p>
-                <p style="margin:0;color:#657168;font-size:14px;line-height:1.7;">A Rights Decoder, a practice space for speaking up, and practical tools for youth-led civic action. We'll send a note when early access opens—no noise in the meantime.</p>
+                <p style="margin:0 0 10px;color:#1d2b24;font-size:14px;font-weight:bold;">Why StandUp AI exists</p>
+                <p style="margin:0;color:#657168;font-size:14px;line-height:1.7;">Young people face rules at school, at work and online. We make those rules easier to understand, so you can know your rights and decide what to do next.</p>
               </td></tr>
             </table>
             <p style="margin:26px 0 0;"><a href="https://standup.vasko.blog/#mission" style="display:inline-block;padding:13px 18px;background:#2c5140;color:#fffefa;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">See what we're building&nbsp; →</a></p>
@@ -684,7 +726,7 @@ async function sendWelcomeEmail(email, env) {
     </table>
   </body>
 </html>`;
-  const text = `Thanks for standing up.\n\nYou joined the StandUp AI early-access list. We're a youth-led effort making laws, school policies, and digital rights easier to understand.\n\nWe're building a Rights Decoder, a practice space for speaking up, and practical tools for youth-led civic action. We'll email when early access opens—no noise in the meantime.\n\nSee what we're building: https://standup.vasko.blog/#mission\n\nStandUp AI · Free, youth-led, and built for informed action.\nYou received this because you joined the early-access waitlist.`;
+  const text = `Thanks for standing up.\n\nYou joined the StandUp AI early-access list. We're a youth-led effort making laws, school policies, and digital rights easier to understand.\n\nYoung people face rules at school, at work and online. We make those rules easier to understand, so you can know your rights and decide what to do next. We'll email when early access opens—no noise in the meantime.\n\nLearn about our purpose: https://standup.vasko.blog/#mission\n\nStandUp AI · Free, youth-led, and built for informed action.\nYou received this because you joined the early-access waitlist.`;
 
   try {
     const response = await fetch('https://api.resend.com/emails', {
