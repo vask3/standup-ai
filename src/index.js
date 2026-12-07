@@ -1,9 +1,11 @@
 // src/index.js
 /**
  * StandUp AI — Cloudflare Worker
- * Serves the marketing page + waitlist API (KV backed)
+ * Serves the marketing page + KV-backed waitlist and welcome email
  * @typedef {Object} Env
  * @property {KVNamespace} [KV] — KV binding for waitlist email storage
+ * @property {string} [RESEND_API_KEY] — secret used to send welcome emails
+ * @property {string} [RESEND_FROM] — verified sender address
  */
 
 // ============================================================
@@ -80,6 +82,8 @@ const HTML = `<!DOCTYPE html>
     .btn.light:hover { background: var(--paper-2); border-color: var(--paper-2); color: var(--ink); }
     .btn.outline-light { background: transparent; color: var(--white); border-color: rgba(255, 254, 250, .4); }
     .btn.outline-light:hover { background: var(--white); color: var(--ink); border-color: var(--white); }
+    .reveal { transition: opacity .7s ease, translate .7s cubic-bezier(.2, .7, .2, 1); }
+    .motion-ready .reveal:not(.is-visible) { opacity: 0; translate: 0 20px; }
 
     /* Hero */
     .hero {
@@ -92,7 +96,7 @@ const HTML = `<!DOCTYPE html>
       padding: 8px 13px; border: 1px solid var(--line); border-radius: 7px;
       background: rgba(255, 254, 250, .78); color: var(--muted);
     }
-    .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: block; }
+    .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: block; animation: status-pulse 2.8s ease-in-out infinite; }
     h1 {
       margin: 26px 0 0;
       max-width: 680px;
@@ -118,12 +122,14 @@ const HTML = `<!DOCTYPE html>
     #formMessage { margin: 10px 4px 0; font-size: 13px; font-weight: 600; min-height: 1.2em; }
     #formMessage.ok { color: #286448; }
     #formMessage.err { color: #A63F35; }
+    #formMessage.warn { color: #896322; }
+    .form-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 
     /* Demo card */
     .demo {
       background: var(--white); border: 1px solid rgba(29, 43, 36, .1); border-radius: 16px;
       box-shadow: 0 28px 70px rgba(29, 43, 36, .13), 0 3px 10px rgba(29, 43, 36, .04);
-      overflow: hidden; transform: rotate(.6deg);
+      overflow: hidden; transform: rotate(.6deg); animation: demo-float 8s ease-in-out infinite;
     }
     .demo-bar { display: flex; justify-content: space-between; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--line); background: #F5F6F1; }
     .demo-body { padding: 22px 22px 20px; }
@@ -165,8 +171,10 @@ const HTML = `<!DOCTYPE html>
       border: 1px solid rgba(255, 254, 250, .16); border-radius: 13px; padding: 28px 26px 30px;
       background: rgba(255, 254, 250, .035);
       display: flex; flex-direction: column; gap: 14px; min-height: 305px;
-      transition: border-color .2s, background .2s, transform .2s;
+      transition: border-color .2s, background .2s, transform .2s, opacity .7s ease, translate .7s cubic-bezier(.2, .7, .2, 1);
     }
+    .modules .module:nth-child(2) { transition-delay: 100ms; }
+    .modules .module:nth-child(3) { transition-delay: 200ms; }
     .module:hover { border-color: rgba(214, 161, 141, .7); background: rgba(255, 254, 250, .07); transform: translateY(-3px); }
     .module .big { font-size: 54px; line-height: 1; font-weight: 500; color: rgba(214, 161, 141, .72); font-family: 'Instrument Serif', Georgia, serif; }
     .module h3 { margin: 0; font-size: 21px; letter-spacing: -.025em; }
@@ -212,14 +220,25 @@ const HTML = `<!DOCTYPE html>
     .disclaimer { max-width: 560px; color: var(--muted); font-size: 12px; line-height: 1.7; }
     .disclaimer strong { color: var(--ink); }
 
+    @keyframes status-pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(194, 87, 62, .28); }
+      50% { box-shadow: 0 0 0 5px rgba(194, 87, 62, 0); }
+    }
+    @keyframes demo-float {
+      0%, 100% { transform: rotate(.6deg) translateY(0); }
+      50% { transform: rotate(.2deg) translateY(-6px); }
+    }
+
     /* Responsive */
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+      .demo { animation: none; transform: none; }
+      .reveal, .motion-ready .reveal:not(.is-visible) { opacity: 1; translate: none; transition: none; }
     }
     @media (max-width: 900px) {
       .hero { padding: 72px 0 80px; }
       .hero-grid { grid-template-columns: 1fr; gap: 40px; }
-      .demo { transform: none; }
+      .demo { animation: none; transform: none; }
       .row { grid-template-columns: 54px 1fr; gap: 8px 22px; }
       .row .num { grid-row: span 2; }
       .modules { grid-template-columns: 1fr; }
@@ -277,7 +296,7 @@ const HTML = `<!DOCTYPE html>
   </header>
 
   <section class="hero" aria-labelledby="hero-title">
-    <div class="wrap hero-grid">
+    <div class="wrap hero-grid reveal">
       <div>
         <div class="tag" aria-label="Status"><i></i><span class="mono">100% Free · Youth-Led · Launching 2027</span></div>
         <h1 id="hero-title">Know your rights.<br><span class="serif">Own your voice.</span></h1>
@@ -288,12 +307,16 @@ const HTML = `<!DOCTYPE html>
             <input type="email" id="emailInput" name="email" required placeholder="Enter your email for early access…" autocomplete="email" aria-label="Email address">
             <button type="submit" class="btn light sm" id="submitBtn">Get Early Access</button>
           </div>
-          <p class="note">No spam. Always 100% free for students &amp; youth worldwide.</p>
+          <div class="form-trap" aria-hidden="true">
+            <label for="website">Leave this field empty</label>
+            <input id="website" type="text" name="_hp" tabindex="-1" autocomplete="off">
+          </div>
+          <p class="note">One welcome email, then only important early-access updates. Always free.</p>
           <p id="formMessage" aria-live="polite"></p>
         </form>
       </div>
 
-      <figure class="demo" aria-label="Rights Decoder example output">
+      <figure class="demo reveal" aria-label="Rights Decoder example output">
         <div class="demo-bar">
           <div style="display:flex;gap:6px;">
             <span style="width:12px;height:12px;border-radius:50%;background:#FF5F57;"></span>
@@ -337,17 +360,17 @@ const HTML = `<!DOCTYPE html>
       <h2 id="mission-title">Laws affect teens every day — <span class="serif">nobody teaches us how to read them.</span></h2>
 
       <div class="rows">
-        <div class="row">
+        <div class="row reveal">
           <div class="num mono">01</div>
           <h3>No more legal jargon</h3>
           <p>School rulebooks, first job contracts, and platform terms are written to confuse. We translate them into clear, actionable facts you can actually use.</p>
         </div>
-        <div class="row">
+        <div class="row reveal">
           <div class="num mono">02</div>
           <h3>Safe &amp; grounded AI</h3>
           <p>Strict safety guardrails and verified legal sources before launch — never guessing when your rights are on the line. Human review on every high-stakes answer.</p>
         </div>
-        <div class="row">
+        <div class="row reveal">
           <div class="num mono">03</div>
           <h3>Real civic impact</h3>
           <p>Beyond knowing your rights, we help student councils and youth organizers draft petitions, proposals, and community campaigns that get results.</p>
@@ -362,19 +385,19 @@ const HTML = `<!DOCTYPE html>
       <h2 id="modules-title">Three tools <span class="serif">built for youth empowerment</span></h2>
 
       <div class="modules">
-        <article class="module">
+        <article class="module reveal">
           <span class="big">01</span>
           <h3>Rights Decoder</h3>
           <p>Describe a situation at school, work, or online. Get a plain-language breakdown of key principles, what rules to check, and safe next steps — with citations.</p>
           <a href="#signup" class="cta">Try the demo above</a>
         </article>
-        <article class="module">
+        <article class="module reveal">
           <span class="big">02</span>
           <h3>StandUp Simulator</h3>
           <p>Practice calm, respectful, fact-based communication in realistic roleplay scenarios — talking to a principal, a boss, or a platform moderator — before doing it for real.</p>
           <a href="#signup" class="cta">Join alpha testers</a>
         </article>
-        <article class="module">
+        <article class="module reveal">
           <span class="big">03</span>
           <h3>Civic Action Kit</h3>
           <p>Turn an idea for a safer school or greener neighbourhood into a structured proposal, formal letter, petition template, or volunteer roadmap — ready to send.</p>
@@ -390,7 +413,7 @@ const HTML = `<!DOCTYPE html>
       <h2 id="roadmap-title">2027 Roadmap</h2>
       <p style="margin-top:16px;max-width:600px;color:var(--muted);">We are in pre-launch — assembling our youth team, advisory mentors, and safety framework. Dates are targets, not promises.</p>
 
-      <div class="roadmap">
+      <div class="roadmap reveal">
         <table>
           <thead>
             <tr><th>Quarter</th><th>Phase</th><th>Milestone</th><th>Status</th></tr>
@@ -428,7 +451,7 @@ const HTML = `<!DOCTYPE html>
 
   <section id="contribute" aria-labelledby="contribute-title">
     <div class="wrap">
-      <div class="cta-band">
+      <div class="cta-band reveal">
         <p class="eyebrow mono">Join the build</p>
         <h2 id="contribute-title">Are you a teenager who wants to build this?</h2>
         <p>We're looking for teen developers, UI/UX designers, researchers, and content creators to shape StandUp AI from day one. Mentors &amp; NGOs welcome too.</p>
@@ -454,6 +477,23 @@ const HTML = `<!DOCTYPE html>
       const input = document.getElementById('emailInput');
       const btn = document.getElementById('submitBtn');
       const msg = document.getElementById('formMessage');
+      const honeypot = form.querySelector('[name="_hp"]');
+
+      const revealItems = document.querySelectorAll('.reveal');
+      if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('motion-ready');
+        const observer = new IntersectionObserver((entries, currentObserver) => {
+          entries.forEach(entry => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('is-visible');
+              currentObserver.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
+        revealItems.forEach(item => observer.observe(item));
+      } else {
+        revealItems.forEach(item => item.classList.add('is-visible'));
+      }
 
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -469,13 +509,25 @@ const HTML = `<!DOCTYPE html>
           const res = await fetch('/api/waitlist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email })
+            body: JSON.stringify({ email, _hp: honeypot.value })
           });
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.ok) {
-            msg.textContent = "You're on the list (" + email + ")! We'll notify you before our Q2 2027 Alpha.";
-            msg.className = 'ok';
-            input.value = '';
+            if (data.emailSent) {
+              msg.textContent = "You're on the list! A welcome email is on its way.";
+              msg.className = 'ok';
+              input.value = '';
+            } else if (data.emailAlreadySent) {
+              msg.textContent = "You're already on the list. Your welcome email has already been sent.";
+              msg.className = 'ok';
+              input.value = '';
+            } else if (data.alreadyRegistered) {
+              msg.textContent = "You're already on the list, but we couldn't send the welcome email. Try again shortly.";
+              msg.className = 'warn';
+            } else {
+              msg.textContent = "You're on the list, but we couldn't send the welcome email. Try again shortly.";
+              msg.className = 'warn';
+            }
           } else {
             msg.textContent = data.error || 'Something went wrong. Try again or email us directly.';
             msg.className = 'err';
@@ -556,23 +608,109 @@ async function handleWaitlist(request, env) {
   }
 
   // Honeypot / bot check (optional — ако добавиш скрито поле в формата)
-  if (payload._hp) {
+  if (payload?._hp) {
     return json({ ok: true }); // silent drop
   }
 
-  // Write to KV if bound
+  const key = `wl:${email}`;
+  const welcomeKey = `wl:welcome:${email}`;
+  let alreadyRegistered = false;
+  let emailAlreadySent = false;
+
   try {
-    const key = `wl:${email}`;
     const existing = await env.KV.get(key);
+    alreadyRegistered = Boolean(existing);
     if (!existing) {
       await env.KV.put(key, new Date().toISOString());
     }
+    emailAlreadySent = Boolean(await env.KV.get(welcomeKey));
   } catch (e) {
-    console.error('KV write failed:', e);
+    console.error('KV waitlist operation failed:', e);
     return json({ error: 'Unable to save signup right now' }, 503);
   }
 
-  return json({ ok: true });
+  if (emailAlreadySent) {
+    return json({ ok: true, alreadyRegistered, emailAlreadySent: true });
+  }
+
+  const emailSent = await sendWelcomeEmail(email, env);
+  if (emailSent) {
+    try {
+      await env.KV.put(welcomeKey, new Date().toISOString());
+    } catch (e) {
+      console.error('Could not record welcome email status:', e);
+    }
+  }
+
+  return json({ ok: true, alreadyRegistered, emailSent });
+}
+
+async function sendWelcomeEmail(email, env) {
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM) {
+    console.error('Welcome email is not configured');
+    return false;
+  }
+
+  const html = `<!doctype html>
+<html lang="en">
+  <body style="margin:0;padding:0;background:#f6f5f0;color:#1d2b24;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6f5f0;padding:40px 16px;">
+      <tr><td align="center">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fffefa;border:1px solid #dce1d8;border-radius:16px;overflow:hidden;">
+          <tr><td style="padding:28px 36px;border-bottom:1px solid #dce1d8;">
+            <span style="display:inline-block;background:#2c5140;color:#fffefa;padding:9px 11px;border-radius:8px;font-size:13px;font-weight:bold;letter-spacing:1px;">S</span>
+            <span style="margin-left:9px;font-size:15px;font-weight:bold;letter-spacing:-.3px;">StandUp <span style="color:#c2573e;font-family:Georgia,serif;font-style:italic;">AI</span></span>
+          </td></tr>
+          <tr><td style="padding:42px 36px 18px;">
+            <p style="margin:0 0 16px;color:#c2573e;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">YOU'RE ON THE LIST</p>
+            <h1 style="margin:0;color:#1d2b24;font-family:Georgia,'Times New Roman',serif;font-size:42px;font-weight:normal;line-height:1.08;letter-spacing:-1px;">Thanks for<br><em style="color:#2c5140;">standing up.</em></h1>
+            <p style="margin:22px 0 0;color:#657168;font-size:16px;line-height:1.7;">You just joined a youth-led effort to make laws, school policies, and digital rights easier to understand. We're glad you're here.</p>
+          </td></tr>
+          <tr><td style="padding:12px 36px 34px;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f5f0;border:1px solid #dce1d8;border-radius:11px;">
+              <tr><td style="padding:20px 22px;">
+                <p style="margin:0 0 10px;color:#1d2b24;font-size:14px;font-weight:bold;">What we're building</p>
+                <p style="margin:0;color:#657168;font-size:14px;line-height:1.7;">A Rights Decoder, a practice space for speaking up, and practical tools for youth-led civic action. We'll send a note when early access opens—no noise in the meantime.</p>
+              </td></tr>
+            </table>
+            <p style="margin:26px 0 0;"><a href="https://standup.vasko.blog/#mission" style="display:inline-block;padding:13px 18px;background:#2c5140;color:#fffefa;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">See what we're building&nbsp; →</a></p>
+          </td></tr>
+          <tr><td style="padding:22px 36px;background:#1d3027;color:#dce1d8;font-size:12px;line-height:1.7;">
+            <strong style="color:#fffefa;">StandUp AI</strong> · Free, youth-led, and built for informed action.<br>
+            You received this because you joined the early-access waitlist.
+          </td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>`;
+  const text = `Thanks for standing up.\n\nYou joined the StandUp AI early-access list. We're a youth-led effort making laws, school policies, and digital rights easier to understand.\n\nWe're building a Rights Decoder, a practice space for speaking up, and practical tools for youth-led civic action. We'll email when early access opens—no noise in the meantime.\n\nSee what we're building: https://standup.vasko.blog/#mission\n\nStandUp AI · Free, youth-led, and built for informed action.\nYou received this because you joined the early-access waitlist.`;
+
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: env.RESEND_FROM,
+        to: [email],
+        subject: "Welcome to StandUp AI — you're on the list",
+        html,
+        text,
+      }),
+    });
+
+    if (!response.ok) {
+      console.error('Resend email request failed with status:', response.status);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('Resend email request failed:', e);
+    return false;
+  }
 }
 
 function json(data, status = 200) {

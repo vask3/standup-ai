@@ -16,6 +16,10 @@
     }
   ],
 
+  "vars": {
+    "RESEND_FROM": "StandUp AI <hello@vasko.blog>"
+  },
+
   "routes": [
     {
       "pattern": "standup.vasko.blog",
