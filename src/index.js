@@ -7,7 +7,7 @@
  */
 
 // ============================================================
-// 1. HTML MARKUP (всичко от предния отговор — пълния низ)
+// 1. HTML MARKUP
 // ============================================================
 const HTML = `<!DOCTYPE html>
 <html lang="en">
@@ -242,7 +242,7 @@ const HTML = `<!DOCTYPE html>
         <h1 id="hero-title">Know your rights.<br><span class="serif">Own your voice.</span></h1>
         <p class="lead">StandUp AI is a non-profit, youth-built platform that translates complex laws, school policies, and digital rights into plain language—so teenagers can take informed civic action.</p>
 
-        <form id="waitlistForm" class="signup" action="/api/waitlist" method="POST">
+        <form id="signup" class="signup" action="/api/waitlist" method="POST">
           <div class="signup-row">
             <input type="email" id="emailInput" name="email" required placeholder="Enter your email for early access…" autocomplete="email" aria-label="Email address">
             <button type="submit" class="btn light sm" id="submitBtn">Get Early Access</button>
@@ -275,7 +275,7 @@ const HTML = `<!DOCTYPE html>
             <li><b>✓</b> Find a faculty advisor — schools rarely deny clubs with one.</li>
             <li><b>✓</b> Contact <a href="https://www.aclu.org" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">ACLU</a> or <a href="https://www.glsen.org" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;">GLSEN</a> for a template demand letter.</li>
           </ul>
-          <div class="demo-foot">Demo output · Not legal advice · <a href="#" style="color:var(--accent);">View sources</a></div>
+          <div class="demo-foot">Demo output · Not legal advice · <a href="#mission" style="color:var(--accent);">Safety &amp; sources</a></div>
         </div>
       </figure>
     </div>
@@ -409,7 +409,7 @@ const HTML = `<!DOCTYPE html>
 
   <script>
     (function () {
-      const form = document.getElementById('waitlistForm');
+      const form = document.getElementById('signup');
       const input = document.getElementById('emailInput');
       const btn = document.getElementById('submitBtn');
       const msg = document.getElementById('formMessage');
@@ -491,8 +491,10 @@ export default {
 // 3. HELPERS
 // ============================================================
 
-/** @param {Request} request */
-/** @param {Env} env */
+/**
+ * @param {Request} request
+ * @param {Env} env
+ */
 async function handleWaitlist(request, env) {
   let payload;
   try {
@@ -523,14 +525,12 @@ async function handleWaitlist(request, env) {
       }
     } catch (e) {
       console.error('KV write failed:', e);
-      // Не чупим UX-а — само логираме
     }
   }
 
   return json({ ok: true });
 }
 
-function json(data, status = 2
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
