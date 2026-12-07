@@ -9,16 +9,17 @@
     "enabled": true
   },
 
-  // KV за waitlist имейлите (ID-то се попълва след командата по-долу)
   "kv_namespaces": [
     {
-      "binding": "WAITLIST",
-      "id": "ТВОЕТО_KV_NAMESPACE_ID"
+      "binding": "KV",
+      "id": "b64c14bcf3a74606b8140fee660609a1"
+    }
+  ],
+
+  "routes": [
+    {
+      "pattern": "standup.vasko.blog",
+      "custom_domain": true
     }
   ]
-
-  // По желание: собствен домейн
-  // "routes": [
-  //   { "pattern": "standup.vasko.blog", "custom_domain": true }
-  // ]
 }
