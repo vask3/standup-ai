@@ -13,12 +13,22 @@ ends the `auth.vasko.blog` session. The token is stored in a Secure, HttpOnly
 cookie scoped to `/in`. The auth project must allow this exact callback:
 `https://standup.vasko.blog/auth/callback`.
 
-The staff mail gateway is available at `https://standup.vasko.blog/mail`.
-Project members, managers, and owners authenticate through `auth.vasko.blog`
-before being redirected to ABV webmail. Each employee must also sign in to ABV
-with their own `@standup.vasko.blog` mailbox credentials; the site never stores
-ABV passwords. ABV mailbox accounts and the domain's CNAME, MX, and SPF records
-must be configured with ABV before mail can be used.
+The staff mail page is available at `https://standup.vasko.blog/mail`. Project
+members, managers, and owners authenticate through `auth.vasko.blog`, then
+connect their own ABV mailbox. The Worker reads the inbox over IMAP and sends
+plain-text messages over SMTP; it only permits the mailbox address matching the
+signed-in project account. It lists the 12 latest inbox messages and opens
+text-only message content up to 64 KB. Messages refresh every minute while the
+mail page is open. The ABV password is sent only over HTTPS/TLS, held in browser
+memory for that page session, and is not stored in KV or logged by the application.
+Disconnecting or closing the page clears the in-memory password. Mail contents
+are not stored by StandUp AI. Background polling while the page is closed is
+not enabled.
+
+Each ABV mailbox must have IMAP and SMTP access enabled and use TLS. The Worker
+connects to `imap.abv.bg:993` and `smtp.abv.bg:465`. ABV mailbox accounts and
+the domain's CNAME, MX, and SPF records must be configured with ABV before mail
+can be used. The separate “Open ABV webmail” link remains available.
 
 The site stores editable content, news, internal reports, and change-log entries
 in the existing Cloudflare KV namespace. Cover images are limited to 1 MB.

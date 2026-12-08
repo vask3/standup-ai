@@ -5,7 +5,7 @@ import worker from '../src/index.js';
 const TOKEN = 'eyJzdWIiOiJ1c2VyIn0=.c2lnbmF0dXJl';
 const MAIL_LOGIN_COOKIE = 'standup_mail_login=1';
 
-test('mail gateway authenticates project members before redirecting to ABV', async t => {
+test('mail page authenticates project members and serves a private inbox UI', async t => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const parsed = new URL(url);
@@ -38,9 +38,12 @@ test('mail gateway authenticates project members before redirecting to ABV', asy
   const mail = await worker.fetch(new Request('https://standup.vasko.blog/mail', {
     headers: { Cookie: `standup_mail_session=${TOKEN}` },
   }), {});
-  assert.equal(mail.status, 302);
-  assert.equal(mail.headers.get('Location'), 'https://mail.abv.bg/');
+  assert.equal(mail.status, 200);
+  assert.match(mail.headers.get('Content-Type'), /text\/html/);
   assert.equal(mail.headers.get('Cache-Control'), 'no-store');
+  const html = await mail.text();
+  assert.match(html, /Connect your mailbox/);
+  assert.match(html, /Inbox updates every minute/);
 });
 
 test('mail login intent allows project members without granting internal workspace access', async t => {
@@ -72,4 +75,91 @@ test('mail callback does not grant mail access to members without a mail login i
 
   const callback = await worker.fetch(new Request('https://standup.vasko.blog/auth/callback?token=' + encodeURIComponent(TOKEN)), {});
   assert.equal(callback.status, 403);
+});
+
+test('mail API rejects cross-origin requests before authenticating', async () => {
+  const response = await worker.fetch(new Request('https://standup.vasko.blog/mail/api/inbox', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://attacker.example',
+      'Content-Type': 'application/json',
+      Cookie: `standup_mail_session=${TOKEN}`,
+    },
+    body: JSON.stringify({ email: 'employee@standup.vasko.blog', password: 'not-a-real-password' }),
+  }), {});
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Invalid request origin' });
+});
+
+test('mail API only allows the authenticated employee to connect their own mailbox', async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    valid: true,
+    user: { id: 'employee-1', email: 'employee@standup.vasko.blog', project: 'standup', projectRole: 'member' },
+  });
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await worker.fetch(new Request('https://standup.vasko.blog/mail/api/inbox', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://standup.vasko.blog',
+      'Content-Type': 'application/json',
+      Cookie: `standup_mail_session=${TOKEN}`,
+    },
+    body: JSON.stringify({ email: 'other@standup.vasko.blog', password: 'not-a-real-password' }),
+  }), {});
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: 'Use the ABV mailbox associated with your project account.' });
+});
+
+test('mail API rejects unsafe message IDs before opening an IMAP connection', async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    valid: true,
+    user: { id: 'employee-1', email: 'employee@standup.vasko.blog', project: 'standup', projectRole: 'member' },
+  });
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await worker.fetch(new Request('https://standup.vasko.blog/mail/api/message', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://standup.vasko.blog',
+      'Content-Type': 'application/json',
+      Cookie: `standup_mail_session=${TOKEN}`,
+    },
+    body: JSON.stringify({
+      email: 'employee@standup.vasko.blog',
+      password: 'mailbox-password',
+      uid: '1\r\nA0001 LOGOUT',
+    }),
+  }), {});
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: 'Invalid message selection.' });
+});
+
+test('mail API rejects header injection before opening an SMTP connection', async t => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({
+    valid: true,
+    user: { id: 'employee-1', email: 'employee@standup.vasko.blog', project: 'standup', projectRole: 'member' },
+  });
+  t.after(() => { globalThis.fetch = originalFetch; });
+
+  const response = await worker.fetch(new Request('https://standup.vasko.blog/mail/api/send', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://standup.vasko.blog',
+      'Content-Type': 'application/json',
+      Cookie: `standup_mail_session=${TOKEN}`,
+    },
+    body: JSON.stringify({
+      email: 'employee@standup.vasko.blog',
+      password: 'mailbox-password',
+      to: 'recipient@example.org',
+      subject: 'hello\r\nBcc: attacker@example.org',
+      body: 'Hello',
+    }),
+  }), {});
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: 'Enter a valid recipient, subject, and message.' });
 });
