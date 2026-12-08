@@ -2,6 +2,7 @@ const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 16 * 1024;
 const MAX_ARTICLES = 24;
 import { DEFAULT_SITE_CONTENT } from './site-content.js';
+import { expandArticle } from './openrouter.js';
 
 export const ADMIN_HTML = `<!doctype html>
 <html lang="en">
@@ -161,6 +162,7 @@ export async function handleAdminRequest(request, env, actor) {
     return json({ posts: await listNews(env, true) });
   }
   if (path === '/api/admin/news' && method === 'POST') return createNews(request, env, actor);
+  if (path === '/api/admin/news/expand' && method === 'POST') return expandNews(request, env);
   if (path === '/api/admin/image' && method === 'POST') return uploadImage(request, env, actor);
 
   if (path === '/api/admin/content' && method === 'GET') {
@@ -187,6 +189,23 @@ export async function handleAdminRequest(request, env, actor) {
   const reportMatch = path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
   if (reportMatch && method === 'PATCH') return updateReport(reportMatch[1], request, env, actor);
   return json({ error: 'Not found' }, 404);
+}
+
+async function expandNews(request, env) {
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
+  const summary = typeof payload?.summary === 'string' ? payload.summary.trim() : '';
+  const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+  if (!title || title.length > 120 || summary.length > 240 || !body || body.length > 10000) {
+    return json({ error: 'Add a headline and article draft within the character limits before using AI.' }, 400);
+  }
+  const result = await expandArticle({ title, summary, body }, env);
+  if (result.error) {
+    const status = result.error.includes('not configured') ? 503 : result.error.includes('usage limit') ? 429 : 502;
+    return json({ error: result.error }, status);
+  }
+  return json({ expanded: result.expanded });
 }
 
 async function readJson(request) {

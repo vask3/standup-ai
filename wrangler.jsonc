@@ -17,7 +17,8 @@
   ],
 
   "vars": {
-    "RESEND_FROM": "StandUp AI <hello@vasko.blog>"
+    "RESEND_FROM": "StandUp AI <hello@vasko.blog>",
+    "OPENROUTER_MODEL": "openrouter/free"
   },
 
   "routes": [

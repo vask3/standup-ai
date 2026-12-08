@@ -16,6 +16,15 @@ cookie scoped to `/in`. The auth project must allow this exact callback:
 The site stores editable content, news, internal reports, and change-log entries
 in the existing Cloudflare KV namespace. Cover images are limited to 1 MB.
 
+The internal news editor can optionally expand a draft with OpenRouter's free
+model router. Set the API key as a Cloudflare Worker secret with
+`npx wrangler secret put OPENROUTER_API_KEY`. The default model is
+`openrouter/free`; it can be changed with the `OPENROUTER_MODEL` Worker
+variable. Only the headline, summary, and draft body are sent, after an editor
+clicks the button. The AI output replaces the draft text in the editor only;
+an owner or manager must review and publish it manually. Free model availability
+and usage limits are controlled by OpenRouter and may change.
+
 Before sending welcome emails:
 
 1. Add `vasko.blog` in Resend and publish the DNS records Resend provides. Wait

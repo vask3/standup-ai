@@ -39,6 +39,8 @@ export const MANAGE_HTML = `<!doctype html>
         <label for="newsTitle">Headline</label><input id="newsTitle" type="text" maxlength="120" required>
         <label for="newsSummary">Short introduction</label><input id="newsSummary" type="text" maxlength="240" required>
         <label for="newsBody">Story</label><textarea id="newsBody" maxlength="10000" required></textarea>
+        <div class="actions"><button id="expandNews" type="button" class="btn secondary">Expand draft with free AI</button></div>
+        <p class="help">Sends the headline, summary, and draft to OpenRouter. Review every suggestion; AI can make mistakes.</p>
         <label for="newsImage">Cover image (optional)</label><input id="newsImage" type="file" accept="image/jpeg,image/png,image/webp">
         <p class="help">JPG, PNG or WebP, resized in your browser and limited to 1 MB.</p><img id="imagePreview" class="image-preview hidden" alt="Cover preview">
         <label><input id="newsPublished" type="checkbox" checked> Published on the public homepage</label>
@@ -93,6 +95,14 @@ export const MANAGE_HTML = `<!doctype html>
 
   $('newsForm').addEventListener('reset', () => { editingId = null; selectedImageId = null; selectedImage = null; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden'); });
   $('clearNews').addEventListener('click', clearNews);
+  $('expandNews').addEventListener('click',async()=>{
+    const button=$('expandNews');
+    if(!$('newsTitle').value.trim()||!$('newsBody').value.trim()){message('newsMessage','Add a headline and draft before asking AI to expand it.',true);return;}
+    button.disabled=true;button.textContent='Expanding draft…';message('newsMessage','Sending this draft to OpenRouter for editing.');
+    try{const result=await api('/in/api/admin/news/expand',{method:'POST',body:JSON.stringify({title:$('newsTitle').value,summary:$('newsSummary').value,body:$('newsBody').value})});$('newsBody').value=result.expanded;message('newsMessage','AI draft ready. Review and edit it before publishing.');}
+    catch(error){message('newsMessage',error.message,true);}
+    finally{button.disabled=false;button.textContent='Expand draft with free AI';}
+  });
   $('newsImage').addEventListener('change', async () => {
     const file = $('newsImage').files[0]; selectedImage = null; selectedImageId = null;
     if (!file) return;
