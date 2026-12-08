@@ -1,5 +1,5 @@
 // src/index.js
-import { handleAdminRequest, handlePublicNews } from './admin.js';
+import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicNews } from './admin.js';
 import { authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
 import { getDocument, renderDocument, renderPortal } from './documents.js';
 import { MANAGE_HTML } from './manage.js';
@@ -24,20 +24,21 @@ const HTML = `<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StandUp AI — Know Your Rights. Own Your Voice.</title>
   <meta name="description" content="StandUp AI is a 100% free, youth-led AI platform helping teenagers understand laws, school rules, and civic rights in plain language." />
-  <meta name="theme-color" content="#F6F5F0" />
+  <meta name="theme-color" content="#0B0F19" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <style>
     :root {
-      --paper: #F6F5F0;
-      --paper-2: #ECEDE6;
-      --ink: #1D2B24;
-      --muted: #657168;
-      --line: #DCE1D8;
-      --accent: #C2573E;
-      --green: #2C5140;
-      --white: #FFFEFA;
+      color-scheme: dark;
+      --paper: #0B0F19;
+      --paper-2: #131A2A;
+      --ink: #F8FAFC;
+      --muted: #94A3B8;
+      --line: #263248;
+      --accent: #A3E635;
+      --green: #3B82F6;
+      --white: #F8FAFC;
     }
     *, *::before, *::after { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
@@ -50,7 +51,7 @@ const HTML = `<!DOCTYPE html>
       line-height: 1.65;
       -webkit-font-smoothing: antialiased;
     }
-    ::selection { background: var(--accent); color: #fff; }
+    ::selection { background: var(--accent); color: var(--paper); }
     a { color: inherit; }
     :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 
@@ -61,7 +62,7 @@ const HTML = `<!DOCTYPE html>
     /* Header */
     header.site {
       position: sticky; top: 0; z-index: 50;
-      background: rgba(246, 245, 240, .9);
+      background: rgba(11, 15, 25, .9);
       backdrop-filter: blur(16px);
       border-bottom: 1px solid var(--line);
     }
@@ -75,32 +76,32 @@ const HTML = `<!DOCTYPE html>
 
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      padding: 12px 20px; border-radius: 9px; border: 1px solid var(--green);
-      background: var(--green); color: var(--white);
+      padding: 12px 20px; border-radius: 9px; border: 1px solid var(--accent);
+      background: var(--accent); color: var(--paper);
       font: inherit; font-size: 14px; font-weight: 650; text-decoration: none; cursor: pointer;
       transition: transform .2s, background .2s, color .2s, border-color .2s, box-shadow .2s;
     }
-    .btn:hover { background: var(--ink); border-color: var(--ink); color: #fff; box-shadow: 0 6px 16px rgba(29, 43, 36, .14); }
+    .btn:hover { background: #B7F45B; border-color: #B7F45B; color: var(--paper); box-shadow: 0 6px 20px rgba(163, 230, 53, .16); }
     .btn:active { transform: scale(.98); }
     .btn:disabled { opacity: .6; cursor: wait; }
     .btn.sm { padding: 10px 16px; font-size: 13px; }
-    .btn.light { background: var(--white); color: var(--ink); border-color: var(--white); }
-    .btn.light:hover { background: var(--paper-2); border-color: var(--paper-2); color: var(--ink); }
-    .btn.outline-light { background: transparent; color: var(--white); border-color: rgba(255, 254, 250, .4); }
-    .btn.outline-light:hover { background: var(--white); color: var(--ink); border-color: var(--white); }
+    .btn.light { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+    .btn.light:hover { background: #B7F45B; border-color: #B7F45B; color: var(--paper); }
+    .btn.outline-light { background: transparent; color: var(--white); border-color: rgba(248, 250, 252, .4); }
+    .btn.outline-light:hover { background: var(--accent); color: var(--paper); border-color: var(--accent); }
     .reveal { transition: opacity .7s ease, translate .7s cubic-bezier(.2, .7, .2, 1); }
     .motion-ready .reveal:not(.is-visible) { opacity: 0; translate: 0 20px; }
 
     /* Hero */
     .hero {
       padding: 92px 0 104px;
-      background: radial-gradient(ellipse at 82% 18%, rgba(216, 224, 211, .5), transparent 36%);
+      background: radial-gradient(ellipse at 82% 18%, rgba(59, 130, 246, .18), transparent 38%);
     }
     .hero-grid { display: grid; grid-template-columns: 1.12fr .88fr; gap: 64px; align-items: center; }
     .tag {
       display: inline-flex; align-items: center; gap: 10px;
       padding: 8px 13px; border: 1px solid var(--line); border-radius: 7px;
-      background: rgba(255, 254, 250, .78); color: var(--muted);
+      background: rgba(19, 26, 42, .82); color: var(--muted);
     }
     .tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); display: block; animation: status-pulse 2.8s ease-in-out infinite; }
     h1 {
@@ -115,31 +116,31 @@ const HTML = `<!DOCTYPE html>
     .signup { margin-top: 32px; max-width: 540px; }
     .signup-row {
       display: flex; gap: 8px; padding: 6px;
-      background: var(--white); border: 1px solid var(--line); border-radius: 11px;
-      box-shadow: 0 8px 24px rgba(29, 43, 36, .05);
+      background: var(--paper-2); border: 1px solid var(--line); border-radius: 11px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .24);
     }
     .signup input {
       flex: 1; min-width: 0; border: 0; background: transparent; outline: none;
       padding: 0 14px; font: inherit; font-size: 14px; color: var(--ink);
     }
-    .signup input::placeholder { color: #89938b; }
-    .signup-row:focus-within { box-shadow: 0 0 0 4px rgba(44, 81, 64, .1); border-color: var(--green); }
+    .signup input::placeholder { color: #71819A; }
+    .signup-row:focus-within { box-shadow: 0 0 0 4px rgba(59, 130, 246, .16); border-color: var(--green); }
     .signup .note { margin: 12px 4px 0; font-size: 12px; color: var(--muted); }
     #formMessage { margin: 10px 4px 0; font-size: 13px; font-weight: 600; min-height: 1.2em; }
-    #formMessage.ok { color: #286448; }
-    #formMessage.err { color: #A63F35; }
-    #formMessage.warn { color: #896322; }
+    #formMessage.ok { color: var(--accent); }
+    #formMessage.err { color: #FDA4AF; }
+    #formMessage.warn { color: #FCD34D; }
     .form-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 
     /* Demo card */
     .demo {
-      background: var(--white); border: 1px solid rgba(29, 43, 36, .1); border-radius: 16px;
-      box-shadow: 0 28px 70px rgba(29, 43, 36, .13), 0 3px 10px rgba(29, 43, 36, .04);
+      background: var(--paper-2); border: 1px solid rgba(148, 163, 184, .16); border-radius: 16px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, .38), 0 3px 10px rgba(0, 0, 0, .2);
       overflow: hidden; transform: rotate(.6deg); animation: demo-float 8s ease-in-out infinite;
     }
-    .demo-bar { display: flex; justify-content: space-between; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--line); background: #F5F6F1; }
+    .demo-bar { display: flex; justify-content: space-between; align-items: center; padding: 13px 18px; border-bottom: 1px solid var(--line); background: #101728; }
     .demo-body { padding: 22px 22px 20px; }
-    .bubble { background: #F4F5F0; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.55; }
+    .bubble { background: #0F1625; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.55; }
     .demo h4 { margin: 22px 0 9px; color: var(--green); font-size: 13px; letter-spacing: .01em; font-weight: 700; }
     .demo ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
     .demo li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 13px; line-height: 1.5; }
@@ -147,10 +148,10 @@ const HTML = `<!DOCTYPE html>
     .demo-foot { padding: 12px 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
 
     /* Strip */
-    .strip { background: var(--green); color: var(--white); }
+    .strip { background: var(--green); color: var(--paper); }
     .strip .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding-top: 17px; padding-bottom: 17px; }
     .strip span { font-size: 12px; letter-spacing: .015em; }
-    .strip span::before { content: "•"; color: #D9A08B; margin-right: 10px; font-size: 15px; vertical-align: -1px; }
+    .strip span::before { content: "•"; color: var(--paper); margin-right: 10px; font-size: 15px; vertical-align: -1px; }
 
     /* Sections */
     section { padding: 104px 0; }
@@ -169,18 +170,21 @@ const HTML = `<!DOCTYPE html>
     .row p { margin: 0; color: var(--muted); }
 
     .news-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 42px; }
-    .news-card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--white); transition: transform .25s, box-shadow .25s; }
-    .news-card:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(29,43,36,.1); }
+    .news-card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--paper-2); transition: transform .25s, box-shadow .25s; }
+    .news-card:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(0,0,0,.32); }
     .news-card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; background: var(--paper-2); }
     .news-copy { padding: 20px; }
     .news-date { color: var(--accent); font: 10px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; }
     .news-card h3 { margin: 10px 0 8px; font-size: 20px; line-height: 1.2; letter-spacing: -.03em; }
     .news-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
-    .news-body { margin-top: 12px !important; color: var(--ink) !important; white-space: pre-line; }
+    .news-body { margin-top: 12px !important; color: var(--ink) !important; }
+    .news-body summary { color: var(--green); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .news-body p { margin-top: 10px; color: var(--ink); white-space: pre-line; }
+    .news-body a { display: block; margin-top: 8px; color: var(--green); font-size: 13px; font-weight: 650; }
     .news-empty { color: var(--muted); }
 
     /* Roadmap table */
-    .roadmap { margin-top: 42px; overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--white); padding: 4px 20px; }
+    .roadmap { margin-top: 42px; overflow-x: auto; border: 1px solid var(--line); border-radius: 13px; background: var(--paper-2); padding: 4px 20px; }
     .roadmap table { width: 100%; border-collapse: collapse; font-size: 15px; }
     .roadmap th, .roadmap td { padding: 17px 16px; text-align: left; border-bottom: 1px solid var(--line); }
     .roadmap th { font-weight: 600; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .12em; }
@@ -189,22 +193,22 @@ const HTML = `<!DOCTYPE html>
     .roadmap .phase { font-weight: 650; }
     .roadmap .desc { color: var(--muted); max-width: 50ch; font-size: 13px; line-height: 1.6; }
     .roadmap .status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 5px; font-size: 10px; font-weight: 700; white-space: nowrap; letter-spacing: .04em; text-transform: uppercase; }
-    .roadmap .status.now { background: #F6EAE4; color: #9B4635; border: 1px solid #E8C9BC; }
-    .roadmap .status.next { background: #F0F2ED; color: var(--muted); border: 1px solid var(--line); }
+    .roadmap .status.now { background: rgba(59, 130, 246, .14); color: #BFDBFE; border: 1px solid rgba(59, 130, 246, .34); }
+    .roadmap .status.next { background: rgba(163, 230, 53, .08); color: var(--muted); border: 1px solid var(--line); }
 
     /* Contribute CTA */
     .cta-band {
-      border-radius: 16px; background: var(--green); color: var(--paper);
+      border-radius: 16px; background: var(--paper-2); color: var(--white); border: 1px solid rgba(59, 130, 246, .32);
       padding: 72px 40px; text-align: center; position: relative; overflow: hidden;
     }
     .cta-band::before {
       content: ""; position: absolute; inset: 0;
-      background: radial-gradient(ellipse 70% 65% at 50% 0%, rgba(214, 161, 141, .16), transparent);
+      background: radial-gradient(ellipse 70% 65% at 50% 0%, rgba(163, 230, 53, .12), transparent);
       pointer-events: none;
     }
     .cta-band h2 { max-width: 720px; margin: 0 auto 16px; }
-    .cta-band h2 .serif { color: #E3B5A2; }
-    .cta-band p { max-width: 560px; margin: 0 auto 32px; color: rgba(246, 245, 240, .76); }
+    .cta-band h2 .serif { color: var(--accent); }
+    .cta-band p { max-width: 560px; margin: 0 auto 32px; color: rgba(248, 250, 252, .78); }
     .cta-band .btn-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 
     /* Footer */
@@ -216,8 +220,8 @@ const HTML = `<!DOCTYPE html>
     .disclaimer strong { color: var(--ink); }
 
     @keyframes status-pulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(194, 87, 62, .28); }
-      50% { box-shadow: 0 0 0 5px rgba(194, 87, 62, 0); }
+      0%, 100% { box-shadow: 0 0 0 0 rgba(163, 230, 53, .3); }
+      50% { box-shadow: 0 0 0 5px rgba(163, 230, 53, 0); }
     }
     @keyframes demo-float {
       0%, 100% { transform: rotate(.6deg) translateY(0); }
@@ -314,9 +318,9 @@ const HTML = `<!DOCTYPE html>
       <figure class="demo reveal" aria-label="Rights Decoder example output">
         <div class="demo-bar">
           <div style="display:flex;gap:6px;">
-            <span style="width:12px;height:12px;border-radius:50%;background:#FF5F57;"></span>
-            <span style="width:12px;height:12px;border-radius:50%;background:#FEBC2E;"></span>
-            <span style="width:12px;height:12px;border-radius:50%;background:#28C840;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#3B82F6;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#A3E635;"></span>
+            <span style="width:12px;height:12px;border-radius:50%;background:#94A3B8;"></span>
           </div>
           <span class="mono" style="color:var(--muted);font-size:11px;">rights-decoder v0.1</span>
         </div>
@@ -489,10 +493,22 @@ const HTML = `<!DOCTYPE html>
           title.textContent = post.title;
           const summary = document.createElement('p');
           summary.textContent = post.summary;
+          const story = document.createElement('details');
+          story.className = 'news-body';
+          const readMore = document.createElement('summary');
+          readMore.textContent = 'Read more';
+          story.addEventListener('toggle', () => { readMore.textContent = story.open ? 'Read less' : 'Read more'; });
           const body = document.createElement('p');
-          body.className = 'news-body';
           body.textContent = post.body;
-          copy.append(date, title, summary, body);
+          story.append(readMore, body);
+          (post.documents || []).forEach(document => {
+            const link = document.createElement('a');
+            link.href = '/news-documents/' + encodeURIComponent(document.id);
+            link.textContent = 'Download ' + document.name;
+            link.setAttribute('download', document.name);
+            story.append(link);
+          });
+          copy.append(date, title, summary, story);
           card.append(copy);
           newsGrid.append(card);
         });
@@ -715,7 +731,11 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/')) {
+    if (url.pathname === '/newsletter/unsubscribe') {
+      return handleNewsletterUnsubscribe(request, env);
+    }
+
+    if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/') || url.pathname.startsWith('/news-documents/')) {
       return handlePublicNews(request, env);
     }
 
@@ -781,7 +801,8 @@ async function handleWaitlist(request, env) {
     const existing = await env.KV.get(key);
     alreadyRegistered = Boolean(existing);
     if (!existing) {
-      await env.KV.put(key, new Date().toISOString());
+      const createdAt = new Date().toISOString();
+      await env.KV.put(key, createdAt, { metadata: { createdAt, newsletterUnsubscribed: false } });
     }
     emailAlreadySent = Boolean(await env.KV.get(welcomeKey));
   } catch (e) {
@@ -813,30 +834,30 @@ async function sendWelcomeEmail(email, env) {
 
   const html = `<!doctype html>
 <html lang="en">
-  <body style="margin:0;padding:0;background:#f6f5f0;color:#1d2b24;font-family:Arial,Helvetica,sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6f5f0;padding:40px 16px;">
+  <body style="margin:0;padding:0;background:#0B0F19;color:#F8FAFC;font-family:Arial,Helvetica,sans-serif;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0B0F19;padding:40px 16px;">
       <tr><td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#fffefa;border:1px solid #dce1d8;border-radius:16px;overflow:hidden;">
-          <tr><td style="padding:28px 36px;border-bottom:1px solid #dce1d8;">
-            <span style="display:inline-block;background:#2c5140;color:#fffefa;padding:9px 11px;border-radius:8px;font-size:13px;font-weight:bold;letter-spacing:1px;">S</span>
-            <span style="margin-left:9px;font-size:15px;font-weight:bold;letter-spacing:-.3px;">StandUp <span style="color:#c2573e;font-family:Georgia,serif;font-style:italic;">AI</span></span>
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="width:100%;max-width:600px;background:#131A2A;border:1px solid #263248;border-radius:16px;overflow:hidden;">
+          <tr><td style="padding:28px 36px;border-bottom:1px solid #263248;">
+            <span style="display:inline-block;background:#3B82F6;color:#F8FAFC;padding:9px 11px;border-radius:8px;font-size:13px;font-weight:bold;letter-spacing:1px;">S</span>
+            <span style="margin-left:9px;font-size:15px;font-weight:bold;letter-spacing:-.3px;">StandUp <span style="color:#A3E635;font-family:Georgia,serif;font-style:italic;">AI</span></span>
           </td></tr>
           <tr><td style="padding:42px 36px 18px;">
-            <p style="margin:0 0 16px;color:#c2573e;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">YOU'RE ON THE LIST</p>
-            <h1 style="margin:0;color:#1d2b24;font-family:Georgia,'Times New Roman',serif;font-size:42px;font-weight:normal;line-height:1.08;letter-spacing:-1px;">Thanks for<br><em style="color:#2c5140;">standing up.</em></h1>
-            <p style="margin:22px 0 0;color:#657168;font-size:16px;line-height:1.7;">You just joined a youth-led effort to make laws, school policies, and digital rights easier to understand. We're glad you're here.</p>
+            <p style="margin:0 0 16px;color:#A3E635;font-size:11px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;">YOU'RE ON THE LIST</p>
+            <h1 style="margin:0;color:#F8FAFC;font-family:Georgia,'Times New Roman',serif;font-size:42px;font-weight:normal;line-height:1.08;letter-spacing:-1px;">Thanks for<br><em style="color:#3B82F6;">standing up.</em></h1>
+            <p style="margin:22px 0 0;color:#94A3B8;font-size:16px;line-height:1.7;">You just joined a youth-led effort to make laws, school policies, and digital rights easier to understand. We're glad you're here.</p>
           </td></tr>
           <tr><td style="padding:12px 36px 34px;">
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f5f0;border:1px solid #dce1d8;border-radius:11px;">
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#0B0F19;border:1px solid #263248;border-radius:11px;">
               <tr><td style="padding:20px 22px;">
-                <p style="margin:0 0 10px;color:#1d2b24;font-size:14px;font-weight:bold;">Why StandUp AI exists</p>
-                <p style="margin:0;color:#657168;font-size:14px;line-height:1.7;">Young people face rules at school, at work and online. We make those rules easier to understand, so you can know your rights and decide what to do next.</p>
+                <p style="margin:0 0 10px;color:#F8FAFC;font-size:14px;font-weight:bold;">Why StandUp AI exists</p>
+                <p style="margin:0;color:#94A3B8;font-size:14px;line-height:1.7;">Young people face rules at school, at work and online. We make those rules easier to understand, so you can know your rights and decide what to do next.</p>
               </td></tr>
             </table>
-            <p style="margin:26px 0 0;"><a href="https://standup.vasko.blog/#mission" style="display:inline-block;padding:13px 18px;background:#2c5140;color:#fffefa;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">See what we're building&nbsp; →</a></p>
+            <p style="margin:26px 0 0;"><a href="https://standup.vasko.blog/#mission" style="display:inline-block;padding:13px 18px;background:#A3E635;color:#0B0F19;border-radius:8px;text-decoration:none;font-size:14px;font-weight:bold;">See what we're building&nbsp; →</a></p>
           </td></tr>
-          <tr><td style="padding:22px 36px;background:#1d3027;color:#dce1d8;font-size:12px;line-height:1.7;">
-            <strong style="color:#fffefa;">StandUp AI</strong> · Free, youth-led, and built for informed action.<br>
+          <tr><td style="padding:22px 36px;background:#0B0F19;color:#94A3B8;font-size:12px;line-height:1.7;">
+            <strong style="color:#F8FAFC;">StandUp AI</strong> · Free, youth-led, and built for informed action.<br>
             You received this because you joined the early-access waitlist.
           </td></tr>
         </table>

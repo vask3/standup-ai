@@ -21,6 +21,19 @@
     "OPENROUTER_MODEL": "openrouter/free"
   },
 
+  "previews": {
+    "vars": {
+      "RESEND_FROM": "StandUp AI <hello@vasko.blog>",
+      "OPENROUTER_MODEL": "openrouter/free"
+    },
+    "kv_namespaces": [
+      {
+        "binding": "KV",
+        "id": "b64c14bcf3a74606b8140fee660609a1"
+      }
+    ]
+  },
+
   "routes": [
     {
       "pattern": "standup.vasko.blog",

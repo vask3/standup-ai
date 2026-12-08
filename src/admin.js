@@ -1,8 +1,17 @@
-const MAX_IMAGE_BYTES = 1024 * 1024;
-const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 16 * 1024;
-const MAX_ARTICLES = 24;
 import { DEFAULT_SITE_CONTENT } from './site-content.js';
 import { expandArticle } from './openrouter.js';
+
+const MAX_IMAGE_BYTES = 1024 * 1024;
+const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 16 * 1024;
+const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024;
+const MAX_DOCUMENT_UPLOAD_BYTES = MAX_DOCUMENT_BYTES + 64 * 1024;
+const MAX_DOCUMENTS_PER_ARTICLE = 5;
+const MAX_ARTICLES = 24;
+const RESEND_BATCH_SIZE = 100;
+const MAX_NEWSLETTER_RECIPIENTS = 1000;
+const MAIL_BODY_LIMIT = 30000;
+const SPONSOR_SIGNATURE_TEXT = 'Vasil Terziev\nFounder of StandupAI\nvasko@vasko.blog';
+const SPONSOR_SIGNATURE_HTML = '<p style="margin-top:24px">Vasil Terziev<br>Founder of StandupAI<br><a href="mailto:vasko@vasko.blog">vasko@vasko.blog</a></p>';
 
 export const ADMIN_HTML = `<!doctype html>
 <html lang="en">
@@ -96,6 +105,7 @@ export const ADMIN_HTML = `<!doctype html>
         if(!response.ok) throw new Error(data.error||'Request failed. Please try again.');
         return data;
       }
+
       loginForm.addEventListener('submit',async event=>{
         event.preventDefault();const button=document.getElementById('loginButton');button.disabled=true;loginMessage.className='message';loginMessage.textContent='Signing in…';
         try{await api('/api/admin/login',{method:'POST',body:JSON.stringify({password:document.getElementById('password').value})});loginForm.reset();showEditor();}
@@ -164,6 +174,10 @@ export async function handleAdminRequest(request, env, actor) {
   if (path === '/api/admin/news' && method === 'POST') return createNews(request, env, actor);
   if (path === '/api/admin/news/expand' && method === 'POST') return expandNews(request, env);
   if (path === '/api/admin/image' && method === 'POST') return uploadImage(request, env, actor);
+  if (path === '/api/admin/document' && method === 'POST') return uploadDocument(request, env, actor);
+  if (path === '/api/admin/newsletter/recipients' && method === 'GET') return getNewsletterRecipientCount(env);
+  if (path === '/api/admin/newsletter' && method === 'POST') return sendNewsletter(request, env, actor);
+  if (path === '/api/admin/sponsor-email' && method === 'POST') return sendSponsorEmail(request, env, actor);
 
   if (path === '/api/admin/content' && method === 'GET') {
     return json({ content: await readContent(env) });
@@ -189,6 +203,217 @@ export async function handleAdminRequest(request, env, actor) {
   const reportMatch = path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
   if (reportMatch && method === 'PATCH') return updateReport(reportMatch[1], request, env, actor);
   return json({ error: 'Not found' }, 404);
+}
+
+export async function handleNewsletterUnsubscribe(request, env) {
+  const url = new URL(request.url);
+  if (!env.RESEND_API_KEY) return new Response('Email service is temporarily unavailable.', { status: 503 });
+  let token = url.searchParams.get('token') || '';
+  if (request.method === 'POST') {
+    if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) {
+      return new Response('Invalid unsubscribe request.', { status: 403 });
+    }
+    const form = await request.formData().catch(() => null);
+    token = typeof form?.get('token') === 'string' ? form.get('token') : token;
+  } else if (request.method !== 'GET') {
+    return new Response('Method not allowed.', { status: 405, headers: { Allow: 'GET, POST' } });
+  }
+  const email = await decryptUnsubscribeToken(token, env.RESEND_API_KEY);
+  if (!email) return new Response('This unsubscribe link is invalid or expired.', { status: 400 });
+  if (request.method === 'GET') {
+    return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Unsubscribe — StandUp AI</title><body style="font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#1d2b24"><h1>Unsubscribe from StandUp AI updates</h1><p>Confirm to stop receiving newsletter emails. This does not remove your waitlist signup.</p><form method="post"><input type="hidden" name="token" value="${escapeHtml(token)}"><button style="padding:10px 16px;background:#2c5140;color:white;border:0;border-radius:6px;font:inherit;cursor:pointer">Unsubscribe</button></form></body></html>`, {
+      headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'" },
+    });
+  }
+
+  const key = `wl:${email}`;
+  const { value, metadata } = await env.KV.getWithMetadata(key);
+  if (value) {
+    await env.KV.put(key, value, { metadata: { ...metadata, newsletterUnsubscribed: true } });
+  }
+  return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>Unsubscribed — StandUp AI</title><body style="font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:24px;color:#1d2b24"><h1>You are unsubscribed</h1><p>You will no longer receive StandUp AI newsletter emails.</p></body></html>', {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'" },
+  });
+}
+
+async function encryptUnsubscribeToken(email, secret) {
+  const keyMaterial = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+  const key = await crypto.subtle.importKey('raw', keyMaterial, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(email)));
+  const tokenBytes = new Uint8Array(iv.length + ciphertext.length);
+  tokenBytes.set(iv);
+  tokenBytes.set(ciphertext, iv.length);
+  return encodeBase64Url(tokenBytes);
+}
+
+async function decryptUnsubscribeToken(token, secret) {
+  try {
+    if (!/^[A-Za-z0-9_-]{40,200}$/.test(token)) return null;
+    const bytes = decodeBase64Url(token);
+    const keyMaterial = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+    const key = await crypto.subtle.importKey('raw', keyMaterial, 'AES-GCM', false, ['decrypt']);
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
+    const email = new TextDecoder().decode(plaintext);
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sendNewsletter(request, env, actor) {
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const subject = typeof payload?.subject === 'string' ? payload.subject.trim() : '';
+  const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+  const format = payload?.format;
+  if (!subject || subject.length > 180 || /[\r\n]/.test(subject) || !body || body.length > MAIL_BODY_LIMIT || !['text', 'html'].includes(format)) {
+    return json({ error: 'Add a subject and message within the limits, and choose plain text or HTML.' }, 400);
+  }
+
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM) return json({ error: 'The verified email sender is not configured.' }, 503);
+
+  const { recipients, unsubscribed } = await listWaitlistRecipients(env);
+  if (recipients.length > MAX_NEWSLETTER_RECIPIENTS) {
+    return json({ error: `There are ${recipients.length} subscribed addresses. The single-send limit is ${MAX_NEWSLETTER_RECIPIENTS}; no emails were sent.` }, 413);
+  }
+  if (!recipients.length) return json({ error: 'There are no subscribed waitlist addresses to send to.' }, 400);
+
+  let sent = 0;
+  let failed = 0;
+  const origin = new URL(request.url).origin;
+  for (let offset = 0; offset < recipients.length; offset += RESEND_BATCH_SIZE) {
+    const batch = recipients.slice(offset, offset + RESEND_BATCH_SIZE);
+    const emails = await Promise.all(batch.map(async to => {
+      const unsubscribeUrl = `${origin}/newsletter/unsubscribe?token=${encodeURIComponent(await encryptUnsubscribeToken(to, env.RESEND_API_KEY))}`;
+      const text = format === 'text' ? body : stripHtml(body);
+      const footerText = `\n\n---\nYou received this because you joined the StandUp AI waitlist.\nUnsubscribe: ${unsubscribeUrl}`;
+      const htmlBody = format === 'html' ? body : `<p>${escapeHtml(body).replace(/\r?\n/g, '<br>')}</p>`;
+      return {
+        from: env.RESEND_FROM,
+        to,
+        subject,
+        text: text + footerText,
+        html: `${htmlBody}<hr><p style="font:13px/1.5 Arial,sans-serif;color:#657168">You received this because you joined the StandUp AI waitlist.<br><a href="${unsubscribeUrl}">Unsubscribe</a></p>`,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+      };
+    }));
+    const result = await postResendBatch(emails, env.RESEND_API_KEY);
+    if (result.ok) sent += batch.length;
+    else failed += batch.length;
+  }
+  await writeAudit(env, actor, failed ? 'email.newsletter_partial' : 'email.newsletter_sent',
+    `Newsletter "${subject}" accepted for ${sent} of ${recipients.length} subscribed waitlist addresses; ${failed} failed, ${unsubscribed} unsubscribed skipped.`);
+  if (failed) return json({ error: `Newsletter partially sent: ${sent} accepted, ${failed} failed. Check the change log.`, sent, failed, recipients: recipients.length }, 502);
+  return json({ sent, failed, recipients: recipients.length, unsubscribed });
+}
+
+async function getNewsletterRecipientCount(env) {
+  const { recipients, unsubscribed } = await listWaitlistRecipients(env);
+  return json({ recipients: recipients.length, unsubscribed, limit: MAX_NEWSLETTER_RECIPIENTS });
+}
+
+async function sendSponsorEmail(request, env, actor) {
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const to = typeof payload?.to === 'string' ? payload.to.trim().toLowerCase() : '';
+  const subject = typeof payload?.subject === 'string' ? payload.subject.trim() : '';
+  const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+  const format = payload?.format;
+  if (!isEmailAddress(to) || !subject || subject.length > 180 || /[\r\n]/.test(subject) || !body || body.length > MAIL_BODY_LIMIT || !['text', 'html'].includes(format)) {
+    return json({ error: 'Add a valid recipient, subject and message within the limits.' }, 400);
+  }
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM) return json({ error: 'The verified email sender is not configured.' }, 503);
+  const text = format === 'text' ? body : stripHtml(body);
+  const htmlBody = format === 'html' ? body : `<p>${escapeHtml(body).replace(/\r?\n/g, '<br>')}</p>`;
+  const response = await postResendEmail({
+    from: env.RESEND_FROM,
+    to,
+    subject,
+    reply_to: 'vasko@vasko.blog',
+    text: `${text}\n\n${SPONSOR_SIGNATURE_TEXT}`,
+    html: `${htmlBody}${SPONSOR_SIGNATURE_HTML}`,
+  }, env.RESEND_API_KEY);
+  await writeAudit(env, actor, response.ok ? 'email.sponsor_sent' : 'email.sponsor_failed',
+    `Sponsor email "${subject}" to ${to}: ${response.ok ? 'accepted by Resend' : `failed with HTTP ${response.status}`}.`);
+  if (!response.ok) return json({ error: `Email could not be sent (provider HTTP ${response.status}).` }, 502);
+  return json({ sent: true });
+}
+
+async function listWaitlistRecipients(env) {
+  const recipients = [];
+  let unsubscribed = 0;
+  let cursor;
+  do {
+    const page = await env.KV.list({ prefix: 'wl:', cursor, limit: 1000 });
+    for (const key of page.keys) {
+      if (key.name.startsWith('wl:welcome:')) continue;
+      const email = key.name.slice(3).toLowerCase();
+      if (!isEmailAddress(email)) continue;
+      if (key.metadata?.newsletterUnsubscribed === true) {
+        unsubscribed++;
+        continue;
+      }
+      recipients.push(email);
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor && recipients.length <= MAX_NEWSLETTER_RECIPIENTS);
+  return { recipients, unsubscribed };
+}
+
+function isEmailAddress(value) {
+  return typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+async function postResendBatch(emails, apiKey) {
+  try {
+    const response = await fetch('https://api.resend.com/emails/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'User-Agent': 'standup-ai-worker' },
+      body: JSON.stringify(emails),
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 300);
+      console.error('Resend newsletter batch failed:', response.status, details);
+      return { ok: false, status: response.status };
+    }
+    return { ok: true, status: response.status };
+  } catch (error) {
+    console.error('Resend newsletter batch request failed:', error);
+    return { ok: false, status: 0 };
+  }
+}
+
+async function postResendEmail(email, apiKey) {
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'User-Agent': 'standup-ai-worker' },
+      body: JSON.stringify(email),
+    });
+    if (!response.ok) {
+      const details = (await response.text()).slice(0, 300);
+      console.error('Resend sponsor email failed:', response.status, details);
+    }
+    return { ok: response.ok, status: response.status };
+  } catch (error) {
+    console.error('Resend sponsor email request failed:', error);
+    return { ok: false, status: 0 };
+  }
+}
+
+function stripHtml(value) {
+  return value.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'").replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function escapeHtml(value) {
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
 async function expandNews(request, env) {
@@ -417,6 +642,24 @@ export async function handlePublicNews(request, env) {
       },
     });
   }
+  const documentMatch = url.pathname.match(/^\/news-documents\/([a-f0-9-]+)$/);
+  if (documentMatch && request.method === 'GET') {
+    const stored = await env.KV.get(`news:document:${documentMatch[1]}`);
+    if (!stored) return new Response('Not found', { status: 404 });
+    const publishedPosts = await listNews(env, false);
+    const isPublished = publishedPosts.some(post => (post.documents || []).some(document => document.id === documentMatch[1]));
+    if (!isPublished) return new Response('Not found', { status: 404 });
+    const document = JSON.parse(stored);
+    const fallbackName = document.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    return new Response(decodeBase64(document.base64), {
+      headers: {
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${fallbackName}"; filename*=UTF-8''${encodeURIComponent(document.name)}`,
+        'Cache-Control': 'public, max-age=86400, immutable',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
   return json({ error: 'Not found' }, 404);
 }
 
@@ -440,12 +683,15 @@ async function createNews(request, env, actor) {
   if (imageId && !(await env.KV.get(`news:image:${imageId}`))) {
     return json({ error: 'Upload the cover image again before publishing.' }, 400);
   }
+  const documents = await validateDocuments(payload?.documents, env);
+  if (documents instanceof Response) return documents;
   const post = {
     id: crypto.randomUUID(),
     title,
     summary,
     body,
     imageId,
+    documents,
     createdAt: new Date().toISOString(),
     published: payload?.published !== false,
   };
@@ -468,7 +714,26 @@ async function validateNews(payload, env) {
   if (imageId && !(await env.KV.get(`news:image:${imageId}`))) {
     return json({ error: 'Upload the cover image again before publishing.' }, 400);
   }
-  return { title, summary, body, imageId, published: payload?.published !== false };
+  const documents = await validateDocuments(payload?.documents, env);
+  if (documents instanceof Response) return documents;
+  return { title, summary, body, imageId, documents, published: payload?.published !== false };
+}
+
+async function validateDocuments(value, env) {
+  if (value === undefined) value = [];
+  if (!Array.isArray(value) || value.length > MAX_DOCUMENTS_PER_ARTICLE ||
+      value.some(id => typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id)) ||
+      new Set(value).size !== value.length) {
+    return json({ error: 'Choose up to 5 valid PDF documents.' }, 400);
+  }
+  const documents = [];
+  for (const id of value) {
+    const stored = await env.KV.get(`news:document:${id}`);
+    if (!stored) return json({ error: 'Upload each PDF again before publishing.' }, 400);
+    const document = JSON.parse(stored);
+    documents.push({ id, name: document.name });
+  }
+  return documents;
 }
 
 async function updateNews(id, request, env, actor) {
@@ -486,6 +751,7 @@ async function updateNews(id, request, env, actor) {
   if (existing.imageId && existing.imageId !== post.imageId) {
     await env.KV.delete(`news:image:${existing.imageId}`);
   }
+  await deleteUnusedDocuments(env, (existing.documents || []).map(document => document.id), id);
   await writeAudit(env, actor, 'news.updated', `Updated news "${post.title}" (fields: ${changedFields.join(', ') || 'no content changes'})`);
   return json({ post });
 }
@@ -518,6 +784,41 @@ async function uploadImage(request, env, actor) {
   return json({ id }, 201);
 }
 
+async function uploadDocument(request, env, actor) {
+  if (Number(request.headers.get('Content-Length') || 0) > MAX_DOCUMENT_UPLOAD_BYTES) {
+    return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return json({ error: 'Choose a PDF document to upload.' }, 400);
+  }
+  const file = form.get('document');
+  if (!(file instanceof File) || file.size === 0) return json({ error: 'Choose a valid PDF document.' }, 400);
+  if (file.size > MAX_DOCUMENT_BYTES) return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (file.type !== 'application/pdf' || !isPdf(bytes)) {
+    return json({ error: 'Upload a valid PDF document.' }, 400);
+  }
+  const name = sanitizeFilename(file.name);
+  const id = crypto.randomUUID();
+  await env.KV.put(`news:document:${id}`, JSON.stringify({ contentType: 'application/pdf', name, size: bytes.length, base64: encodeBase64(bytes) }));
+  await writeAudit(env, actor, 'news.document_uploaded', `Uploaded news document "${name}" (${id})`);
+  return json({ id, name }, 201);
+}
+
+function isPdf(bytes) {
+  return bytes.length >= 8 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 &&
+    bytes[3] === 0x46 && bytes[4] === 0x2d && bytes[5] >= 0x30 && bytes[5] <= 0x39 &&
+    bytes[6] === 0x2e && bytes[7] >= 0x30 && bytes[7] <= 0x39;
+}
+
+function sanitizeFilename(value) {
+  const name = String(value || 'document.pdf').normalize('NFKC').replace(/[\/\\\u0000-\u001f\u007f]/g, '_').trim().slice(0, 120);
+  return name.toLowerCase().endsWith('.pdf') ? name : `${name || 'document'}.pdf`;
+}
+
 function detectImageType(bytes) {
   if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
@@ -542,6 +843,14 @@ async function listNews(env, includeDrafts) {
   return posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+async function deleteUnusedDocuments(env, documentIds, ignoredPostId) {
+  const posts = await listNews(env, true);
+  for (const id of documentIds) {
+    const stillUsed = posts.some(post => post.id !== ignoredPostId && (post.documents || []).some(document => document.id === id));
+    if (!stillUsed) await env.KV.delete(`news:document:${id}`);
+  }
+}
+
 async function deleteNews(id, env, actor) {
   const key = `news:post:${id}`;
   const stored = await env.KV.get(key);
@@ -551,6 +860,7 @@ async function deleteNews(id, env, actor) {
     env.KV.delete(key),
     post.imageId ? env.KV.delete(`news:image:${post.imageId}`) : Promise.resolve(),
   ]);
+  await deleteUnusedDocuments(env, (post.documents || []).map(document => document.id), id);
   await writeAudit(env, actor, 'news.deleted', `Deleted news: ${post.title}`);
   return json({ deleted: true });
 }

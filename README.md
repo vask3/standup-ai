@@ -15,6 +15,21 @@ cookie scoped to `/in`. The auth project must allow this exact callback:
 
 The site stores editable content, news, internal reports, and change-log entries
 in the existing Cloudflare KV namespace. Cover images are limited to 1 MB.
+News updates can include up to five PDF attachments, 4 MB each. Attachments are
+available to visitors only while linked from a published news item.
+
+The workspace includes a newsletter composer for subscribed waitlist members
+(up to 1,000 recipients per send). Messages can be plain text or HTML, are sent
+in Resend batches of 100, and include a one-click unsubscribe link. Unsubscribed
+members remain on the waitlist but are excluded from later newsletters. The
+sponsor email composer sends from the configured verified sender and appends
+the fixed Vasil Terziev signature. Both email actions and document uploads are
+recorded in the internal change log. Review the recipient count and message
+carefully before confirming a send.
+
+The Wrangler Preview configuration currently uses the production KV namespace,
+as explicitly approved for this project. Changes made to news, waitlist records,
+or other KV data from a Preview deployment will affect production data.
 
 The internal news editor can optionally expand a draft with OpenRouter's free
 model router. Set the API key as a Cloudflare Worker secret with
