@@ -1,10 +1,11 @@
 const IMAP_HOST = 'imap.abv.bg';
+const POP3_HOST = 'pop3.abv.bg';
 const SMTP_HOST = 'smtp.abv.bg';
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_BYTES = 16_384;
 const MAX_BODY_LENGTH = 20_000;
 
-export async function handleMailApi(request, user) {
+export async function handleMailApi(request, user, { openSocket: socketFactory = openSocket } = {}) {
   const path = new URL(request.url).pathname;
   const payload = await readPayload(request);
   if (payload instanceof Response) return payload;
@@ -19,20 +20,20 @@ export async function handleMailApi(request, user) {
 
   try {
     if (path === '/mail/api/inbox') {
-      return json({ messages: await fetchInbox(email, payload.password) });
+      return json({ messages: await fetchInbox(email, payload.password, socketFactory) });
     }
     if (path === '/mail/api/message') {
-      return json(await fetchMessage(email, payload.password, payload.uid));
+      return json(await fetchMessage(email, payload.password, payload.uid, socketFactory));
     }
     if (path === '/mail/api/send') {
-      await sendMail(email, payload.password, payload);
+      await sendMail(email, payload.password, payload, socketFactory);
       return json({ sent: true });
     }
     return json({ error: 'Not found' }, 404);
   } catch (error) {
     if (error instanceof MailError) return json({ error: error.message }, error.status);
     console.error('ABV mail request failed:', error?.name || 'Unknown error');
-    return json({ error: 'Could not connect to ABV mail. Check IMAP/SMTP access and try again.' }, 502);
+    return json({ error: 'Could not connect to ABV mail. Check IMAP, POP3, and SMTP access and try again.' }, 502);
   }
 }
 
@@ -215,8 +216,23 @@ export function renderMailPage(email = '') {
 </body></html>`;
 }
 
-async function fetchInbox(email, password) {
-  const client = await ImapClient.connect();
+async function fetchInbox(email, password, socketFactory) {
+  try {
+    return await fetchImapInbox(email, password, socketFactory);
+  } catch (imapError) {
+    if (imapError instanceof MailError && imapError.status === 401) throw imapError;
+    try {
+      return await fetchPop3Inbox(email, password, socketFactory);
+    } catch (pop3Error) {
+      if (pop3Error instanceof MailError && [401, 413].includes(pop3Error.status)) throw pop3Error;
+      const reason = pop3Error instanceof MailError ? pop3Error.message : 'check the Worker network connection';
+      throw new MailError(`Could not connect to ABV inbox over IMAP or POP3. ${reason}`, 502);
+    }
+  }
+}
+
+async function fetchImapInbox(email, password, socketFactory) {
+  const client = await ImapClient.connect(socketFactory);
   try {
     await client.login(email, password);
     await client.command('SELECT INBOX');
@@ -230,7 +246,7 @@ async function fetchInbox(email, password) {
       if (!literals.length) continue;
       const headers = parseHeaders(literals[0]);
       messages.push({
-        uid,
+        uid: `imap:${uid}`,
         from: decodeMimeWords(headers.from || ''),
         subject: decodeMimeWords(headers.subject || ''),
         date: headers.date || '',
@@ -243,13 +259,47 @@ async function fetchInbox(email, password) {
   }
 }
 
-async function fetchMessage(email, password, uid) {
-  if (!/^\d{1,20}$/.test(String(uid || ''))) throw new MailError('Invalid message selection.', 400);
-  const client = await ImapClient.connect();
+async function fetchPop3Inbox(email, password, socketFactory) {
+  const client = await Pop3Client.connect(socketFactory);
+  try {
+    await client.login(email, password);
+    const listing = await client.list();
+    const uidls = await client.uidl();
+    const uidByNumber = parsePop3Pairs(uidls);
+    const recent = parsePop3Pairs(listing)
+      .sort((left, right) => right.number - left.number)
+      .slice(0, MAX_MESSAGES);
+    const messages = [];
+    for (const item of recent) {
+      const uidl = uidByNumber.find(entry => entry.number === item.number)?.value;
+      if (!uidl) continue;
+      const raw = await client.top(item.number, 12);
+      const { headers, body } = parsePop3Message(raw);
+      messages.push({
+        uid: `pop3:${encodeMessageId(uidl)}`,
+        from: decodeMimeWords(headers.from || ''),
+        subject: decodeMimeWords(headers.subject || ''),
+        date: headers.date || '',
+        preview: makePreview(new TextEncoder().encode(body), headers),
+      });
+    }
+    return messages;
+  } finally {
+    await client.close();
+  }
+}
+
+async function fetchMessage(email, password, uid, socketFactory) {
+  const messageId = String(uid || '');
+  const pop3Uid = /^pop3:([A-Za-z0-9_-]{1,128})$/.exec(messageId)?.[1];
+  if (pop3Uid) return fetchPop3Message(email, password, pop3Uid, socketFactory);
+  const imapUid = /^imap:(\d{1,20})$/.exec(messageId)?.[1];
+  if (!imapUid) throw new MailError('Invalid message selection.', 400);
+  const client = await ImapClient.connect(socketFactory);
   try {
     await client.login(email, password);
     await client.command('SELECT INBOX');
-    const response = await client.command(`UID FETCH ${uid} (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.65536>)`, 100_000);
+    const response = await client.command(`UID FETCH ${imapUid} (BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.65536>)`, 100_000);
     const literals = extractImapLiterals(response);
     if (!literals.length) throw new MailError('The selected message is no longer available.', 404);
     const headers = parseHeaders(literals[0]);
@@ -264,7 +314,43 @@ async function fetchMessage(email, password, uid) {
   }
 }
 
-async function sendMail(email, password, payload) {
+async function fetchPop3Message(email, password, encodedUidl, socketFactory) {
+  const uidl = decodeMessageId(encodedUidl);
+  if (!uidl || /[\s\r\n\0]/.test(uidl)) throw new MailError('Invalid message selection.', 400);
+  const client = await Pop3Client.connect(socketFactory);
+  try {
+    await client.login(email, password);
+    const uidls = parsePop3Pairs(await client.uidl());
+    const item = uidls.find(entry => entry.value === uidl);
+    if (!item) throw new MailError('The selected message is no longer available.', 404);
+    const raw = await client.top(item.number, 200, 100_000);
+    const { headers, body } = parsePop3Message(raw);
+    return {
+      from: decodeMimeWords(headers.from || ''),
+      subject: decodeMimeWords(headers.subject || ''),
+      date: headers.date || '',
+      body: makeReadableBody(new TextEncoder().encode(body), headers),
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+function parsePop3Pairs(response) {
+  return response.split(/\r?\n/).map(line => {
+    const match = /^(\d+)\s+(\S+)$/.exec(line);
+    return match ? { number: Number(match[1]), value: match[2] } : null;
+  }).filter(Boolean);
+}
+
+function parsePop3Message(raw) {
+  const separator = raw.search(/\r?\n\r?\n/);
+  const headerText = separator < 0 ? raw : raw.slice(0, separator);
+  const body = separator < 0 ? '' : raw.slice(separator).replace(/^\r?\n/, '');
+  return { headers: parseHeaders(new TextEncoder().encode(headerText)), body };
+}
+
+async function sendMail(email, password, payload, socketFactory) {
   const to = normalizeEmail(payload.to);
   const subject = typeof payload.subject === 'string' ? payload.subject.trim() : '';
   const body = typeof payload.body === 'string' ? payload.body : '';
@@ -272,7 +358,7 @@ async function sendMail(email, password, payload) {
       body.trim().length < 1 || body.length > MAX_BODY_LENGTH) {
     throw new MailError('Enter a valid recipient, subject, and message.', 400);
   }
-  const client = await SmtpClient.connect();
+  const client = await SmtpClient.connect(socketFactory);
   try {
     await client.send(email, password, to, subject, body);
   } finally {
@@ -304,8 +390,8 @@ class ImapClient {
     this.sequence = 0;
   }
 
-  static async connect() {
-    const socket = await openSocket(IMAP_HOST, 993);
+  static async connect(socketFactory = openSocket) {
+    const socket = await socketFactory(IMAP_HOST, 993);
     const client = new ImapClient(socket);
     try {
       const greeting = await client.reader.readLine();
@@ -344,6 +430,66 @@ class ImapClient {
   }
 }
 
+class Pop3Client {
+  constructor(socket) {
+    this.socket = socket;
+    this.reader = new WireReader(socket.readable.getReader());
+    this.writer = socket.writable.getWriter();
+    this.authenticated = false;
+  }
+
+  static async connect(socketFactory = openSocket) {
+    const socket = await socketFactory(POP3_HOST, 995);
+    const client = new Pop3Client(socket);
+    try {
+      const greeting = await client.reader.readLine();
+      if (!/^\+OK\b/i.test(greeting)) throw new MailError('ABV did not accept the POP3 connection.', 502);
+    } catch (error) {
+      await client.close();
+      throw error;
+    }
+    return client;
+  }
+
+  async login(email, password) {
+    await this.command(`USER ${email}`, true);
+    await this.command(`PASS ${password}`, true);
+    this.authenticated = true;
+  }
+
+  async list() {
+    await this.command('LIST');
+    return this.reader.readPop3Multiline(1_000_000);
+  }
+
+  async uidl() {
+    await this.command('UIDL');
+    return this.reader.readPop3Multiline(1_000_000);
+  }
+
+  async top(number, lines, maxBytes = MAX_MESSAGE_BYTES) {
+    await this.command(`TOP ${number} ${lines}`);
+    return this.reader.readPop3Multiline(maxBytes);
+  }
+
+  async command(command, credentials = false) {
+    await this.writer.write(new TextEncoder().encode(`${command}\r\n`));
+    const response = await this.reader.readLine();
+    if (!/^\+OK\b/i.test(response)) {
+      if (credentials) throw new MailError('ABV rejected the mailbox credentials. Check the password and enable POP3 access.', 401);
+      throw new MailError('ABV could not complete the POP3 request.', 502);
+    }
+  }
+
+  async close() {
+    if (this.authenticated) {
+      try { await this.command('QUIT'); } catch {}
+    }
+    try { await this.writer?.close(); } catch {}
+    try { await this.socket?.close(); } catch {}
+  }
+}
+
 class SmtpClient {
   constructor(socket) {
     this.socket = socket;
@@ -351,8 +497,8 @@ class SmtpClient {
     this.writer = socket.writable.getWriter();
   }
 
-  static async connect() {
-    const socket = await openSocket(SMTP_HOST, 465);
+  static async connect(socketFactory = openSocket) {
+    const socket = await socketFactory(SMTP_HOST, 465);
     const client = new SmtpClient(socket);
     try {
       const greeting = await client.reader.readSmtpResponse();
@@ -414,12 +560,36 @@ class SmtpClient {
 }
 
 async function openSocket(hostname, port) {
+  let openMailSocket;
   try {
-    const { openMailSocket } = await import('./mail-sockets.js');
+    ({ openMailSocket } = await import('./mail-sockets.js'));
+  } catch (error) {
+    console.error('ABV mail socket module failed to load:', error?.name || 'Unknown error');
+    throw new MailError('Cloudflare TCP socket support is unavailable for mail connections.', 502);
+  }
+  try {
     return await openMailSocket(hostname, port);
   } catch (error) {
-    throw new MailError('Could not open a secure connection to ABV mail.', 502);
+    const reason = classifySocketError(error);
+    console.error('ABV mail socket connection failed:', JSON.stringify({
+      hostname,
+      port,
+      errorName: error?.name || 'Unknown error',
+      detail: String(error?.message || '').slice(0, 200),
+      reason,
+    }));
+    throw new MailError(`Could not connect to ${hostname}:${port} over TLS (${reason}).`, 502);
   }
+}
+
+function classifySocketError(error) {
+  const message = String(error?.message || '').toLowerCase();
+  if (/dns|resolve|hostname|name lookup/.test(message)) return 'hostname lookup failed';
+  if (/refused|econnrefused/.test(message)) return 'connection refused';
+  if (/timeout|timed out|etimedout/.test(message)) return 'connection timed out';
+  if (/tls|ssl|certificate|handshake/.test(message)) return 'TLS handshake failed';
+  if (/blocked|disallowed|not allowed/.test(message)) return 'destination is blocked by the Worker network';
+  return 'connection failed';
 }
 
 class WireReader {
@@ -429,6 +599,10 @@ class WireReader {
   }
 
   async readLine() {
+    return this.readLineWithLimit(1_000_000);
+  }
+
+  async readLineWithLimit(maxBytes) {
     while (true) {
       const end = findCrlf(this.buffer, 0);
       if (end >= 0) {
@@ -436,7 +610,23 @@ class WireReader {
         this.buffer = this.buffer.slice(end + 2);
         return decodeText(line);
       }
+      if (this.buffer.length > maxBytes) throw new MailError('ABV returned an oversized mail protocol line.', 413);
       await this.fill();
+    }
+  }
+
+  async readPop3Multiline(maxBytes) {
+    const lines = [];
+    let totalBytes = 0;
+    while (true) {
+      const line = await this.readLineWithLimit(maxBytes);
+      if (line === '.') return lines.join('\r\n');
+      const content = line.startsWith('..') ? line.slice(1) : line;
+      totalBytes += content.length + 2;
+      if (totalBytes > maxBytes) {
+        throw new MailError('ABV returned a POP3 response that is too large.', 413);
+      }
+      lines.push(content);
     }
   }
 
@@ -603,6 +793,19 @@ function encodeBase64(value) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
+}
+
+function encodeMessageId(value) {
+  return encodeBase64(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function decodeMessageId(value) {
+  try {
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+    return decodeText(decodeBase64(base64 + '='.repeat((4 - base64.length % 4) % 4)));
+  } catch {
+    return '';
+  }
 }
 
 function decodeBase64(value) {
