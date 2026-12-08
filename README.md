@@ -16,9 +16,11 @@ cookie scoped to `/in`. The auth project must allow this exact callback:
 The site stores editable content, news, internal reports, and change-log entries
 in the existing Cloudflare KV namespace. Cover images are limited to 1 MB.
 Owners and managers can publish PDFs (up to 4 MB each) to the public
-`/documents` library with a title and description, and remove them from the
-library in the workspace. News attachments remain separate and are available
-only while linked from a published news item.
+`/documents` library with a title and description generated from the PDF by
+OpenRouter. Review and edit the suggested description before publishing; PDF
+contents are sent to OpenRouter when generating it. Documents can be removed
+from the library in the workspace. News attachments remain separate and are
+available only while linked from a published news item.
 
 The workspace includes a newsletter composer for subscribed waitlist members
 (up to 1,000 recipients per send). Messages can be plain text or HTML, are sent
@@ -33,8 +35,9 @@ The Wrangler Preview configuration currently uses the production KV namespace,
 as explicitly approved for this project. Changes made to news, waitlist records,
 or other KV data from a Preview deployment will affect production data.
 
-The internal news editor can optionally expand a draft with OpenRouter's free
-model router. Set the API key as a Cloudflare Worker secret with
+The internal workspace can generate document descriptions and optionally
+expand news drafts with OpenRouter's free model router. Set the API key as a
+Cloudflare Worker secret with
 `npx wrangler secret put OPENROUTER_API_KEY`. The default model is
 `openrouter/free`; it can be changed with the `OPENROUTER_MODEL` Worker
 variable. Only the headline, summary, and draft body are sent, after an editor

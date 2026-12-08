@@ -1,5 +1,5 @@
 import { DEFAULT_SITE_CONTENT } from './site-content.js';
-import { expandArticle } from './openrouter.js';
+import { describeDocument, expandArticle } from './openrouter.js';
 
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 16 * 1024;
@@ -177,6 +177,7 @@ export async function handleAdminRequest(request, env, actor) {
   if (path === '/api/admin/document' && method === 'POST') return uploadDocument(request, env, actor);
   if (path === '/api/admin/documents' && method === 'GET') return json({ documents: await listPublicDocuments(env) });
   if (path === '/api/admin/documents' && method === 'POST') return createPublicDocument(request, env, actor);
+  if (path === '/api/admin/documents/describe' && method === 'POST') return describePublicDocument(request, env);
   if (path === '/api/admin/newsletter/recipients' && method === 'GET') return getNewsletterRecipientCount(env);
   if (path === '/api/admin/newsletter' && method === 'POST') return sendNewsletter(request, env, actor);
   if (path === '/api/admin/sponsor-email' && method === 'POST') return sendSponsorEmail(request, env, actor);
@@ -842,7 +843,7 @@ async function createPublicDocument(request, env, actor) {
   const title = typeof form.get('title') === 'string' ? form.get('title').trim() : '';
   const description = typeof form.get('description') === 'string' ? form.get('description').trim() : '';
   const file = form.get('document');
-  if (!title || title.length > 120 || description.length > 500) {
+  if (!title || title.length > 120 || !description || description.length > 500) {
     return json({ error: 'Add a title (up to 120 characters) and a description (up to 500 characters).' }, 400);
   }
   if (!(file instanceof File) || file.size === 0) return json({ error: 'Choose a valid PDF document.' }, 400);
@@ -859,6 +860,40 @@ async function createPublicDocument(request, env, actor) {
   await env.KV.put(`documents:public:${id}`, JSON.stringify(document));
   await writeAudit(env, actor, 'document.published', `Published public document "${title}" (${id})`);
   return json({ document }, 201);
+}
+
+async function describePublicDocument(request, env) {
+  if (Number(request.headers.get('Content-Length') || 0) > MAX_DOCUMENT_UPLOAD_BYTES) {
+    return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return json({ error: 'Choose a PDF document to describe.' }, 400);
+  }
+  const title = typeof form.get('title') === 'string' ? form.get('title').trim() : '';
+  const file = form.get('document');
+  if (!title || title.length > 120) {
+    return json({ error: 'Add a title of up to 120 characters before generating a description.' }, 400);
+  }
+  if (!(file instanceof File) || file.size === 0) return json({ error: 'Choose a valid PDF document.' }, 400);
+  if (file.size > MAX_DOCUMENT_BYTES) return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (file.type !== 'application/pdf' || !isPdf(bytes)) {
+    return json({ error: 'Upload a valid PDF document.' }, 400);
+  }
+
+  const result = await describeDocument({
+    title,
+    filename: sanitizeFilename(file.name),
+    base64: encodeBase64(bytes),
+  }, env);
+  if (result.error) {
+    const status = result.error.includes('not configured') ? 503 : result.error.includes('usage limit') ? 429 : 502;
+    return json({ error: result.error }, status);
+  }
+  return json({ description: result.description });
 }
 
 async function listPublicDocuments(env) {

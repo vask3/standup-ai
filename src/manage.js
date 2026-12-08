@@ -55,7 +55,9 @@ export const MANAGE_HTML = `<!doctype html>
       <h2>Public documents</h2><p class="help">Upload PDFs for the public library at <a href="/documents" target="_blank" rel="noopener">/documents</a>. Each file can be up to 4 MB.</p>
       <form id="publicDocumentForm">
         <label for="publicDocumentTitle">Title</label><input id="publicDocumentTitle" type="text" maxlength="120" required>
-        <label for="publicDocumentDescription">Description (optional)</label><textarea id="publicDocumentDescription" maxlength="500"></textarea>
+        <label for="publicDocumentDescription">Short description</label><textarea id="publicDocumentDescription" maxlength="500" required></textarea>
+        <div class="actions"><button id="describeDocument" type="button" class="btn secondary">Write description with OpenRouter AI</button></div>
+        <p class="help">OpenRouter reads the PDF to suggest a description. Review and edit it before publishing; do not upload sensitive information.</p>
         <label for="publicDocumentFile">PDF document</label><input id="publicDocumentFile" type="file" accept="application/pdf,.pdf" required>
         <div class="actions"><button id="publishDocument" class="btn">Publish document</button></div><p id="documentMessage" class="message" aria-live="polite"></p>
       </form>
@@ -175,6 +177,19 @@ export const MANAGE_HTML = `<!doctype html>
       item.append(title,meta,edit,remove);list.append(item);
     });
   }
+  $('describeDocument').addEventListener('click',async()=>{
+    const title=$('publicDocumentTitle').value.trim(), file=$('publicDocumentFile').files[0], button=$('describeDocument');
+    if(!title){message('documentMessage','Add a title before generating a description.',true);return;}
+    if(!file||file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf')){message('documentMessage','Choose a PDF document first.',true);return;}
+    if(file.size>4*1024*1024){message('documentMessage','PDF documents must be smaller than 4 MB.',true);return;}
+    button.disabled=true;message('documentMessage','Reading the PDF and writing a short description…');
+    try{
+      const form=new FormData();form.append('title',title);form.append('document',file,file.name);
+      const result=await api('/in/api/admin/documents/describe',{method:'POST',body:form});
+      $('publicDocumentDescription').value=result.description;message('documentMessage','AI description ready. Review and edit it before publishing.');
+    }catch(error){message('documentMessage',error.message,true);}
+    finally{button.disabled=false;}
+  });
   $('publicDocumentForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const file=$('publicDocumentFile').files[0];

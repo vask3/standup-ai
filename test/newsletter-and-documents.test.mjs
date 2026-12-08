@@ -193,7 +193,10 @@ test('public documents are listed, downloadable, and removable from the library'
   installFetchMock(t, async () => { throw new Error('Unexpected external request'); });
   const page = await worker.fetch(new Request('https://standup.vasko.blog/documents'), env);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Documents &amp; resources/);
+  const pageHtml = await page.text();
+  assert.match(pageHtml, /Documents &amp; resources/);
+  assert.match(pageHtml, /<nav class="main" aria-label="Main navigation">[\s\S]*<a href="\/documents" aria-current="page">Documents<\/a>/);
+  assert.match(pageHtml, /Bricolage\+Grotesque/);
 
   const invalid = new FormData();
   invalid.append('title', 'Invalid file');
@@ -226,4 +229,29 @@ test('public documents are listed, downloadable, and removable from the library'
   assert.equal((await worker.fetch(new Request(`https://standup.vasko.blog/documents/${document.id}`), env)).status, 404);
   const audit = await worker.fetch(adminRequest('/audit'), env);
   assert.ok((await audit.json()).entries.some(entry => entry.action === 'document.unpublished'));
+});
+
+test('public document descriptions can be generated from PDF contents with OpenRouter', async t => {
+  const env = createEnvironment();
+  env.OPENROUTER_API_KEY = 'test-openrouter-key';
+  env.OPENROUTER_MODEL = 'openrouter/free';
+  let requestBody;
+  installFetchMock(t, async (url, options) => {
+    assert.equal(url.hostname, 'openrouter.ai');
+    requestBody = JSON.parse(options.body);
+    return Response.json({ choices: [{ message: { content: 'A practical guide to youth rights and support.' } }] });
+  });
+
+  const form = new FormData();
+  form.append('title', 'Youth rights guide');
+  form.append('document', new File(['%PDF-1.7\nsample'], 'guide.pdf', { type: 'application/pdf' }));
+  const response = await worker.fetch(adminRequest('/documents/describe', 'POST', form, null), env);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { description: 'A practical guide to youth rights and support.' });
+  assert.equal(requestBody.model, 'openrouter/free');
+  assert.match(requestBody.messages[1].content[0].text, /Youth rights guide/);
+  assert.equal(requestBody.messages[1].content[1].type, 'file');
+  assert.match(requestBody.messages[1].content[1].file.file_data, /^data:application\/pdf;base64,/);
+  assert.equal(env.values.size, 0);
 });

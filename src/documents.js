@@ -165,6 +165,7 @@ export function renderPortal() {
     <p>These project documents are available to owners and managers of the StandUp project.</p>
     <h2>Manage site</h2>
     <p><a href="/in/manage">Open site management, reports, and change log</a></p>
+    <p><a href="/in/manage#documents">Upload and manage public documents</a></p>
     <h2>Project documents</h2>
     <ul>
       <li><a href="/in/business-continuity">Business Continuity &amp; Recovery Plan</a></li>
@@ -225,31 +226,57 @@ export function renderPublicDocumentsPage() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0B0F19">
   <meta name="description" content="Public documents and resources from StandUp AI.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <title>Documents — StandUp AI</title>
   <style>
-    :root{color-scheme:dark;--paper:#0B0F19;--surface:#131A2A;--ink:#F8FAFC;--muted:#94A3B8;--line:#263248;--blue:#3B82F6;--lime:#A3E635}
-    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 system-ui,sans-serif}
-    a{color:var(--blue)}:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
-    header{border-bottom:1px solid var(--line);background:var(--surface)}header .wrap,main,footer{max-width:1000px;margin:auto;padding:20px 24px}
-    header .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px}.brand{font-weight:750;color:var(--ink);text-decoration:none}
-    main{padding-top:48px;padding-bottom:64px}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;letter-spacing:-.04em;margin:0 0 8px}
-    .intro,.muted{color:var(--muted)}.documents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:30px}
+    :root{color-scheme:dark;--paper:#0B0F19;--surface:#131A2A;--ink:#F8FAFC;--muted:#94A3B8;--line:#263248;--blue:#3B82F6;--lime:#A3E635;--white:#F8FAFC}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 'Bricolage Grotesque',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+    a{color:inherit}:focus-visible{outline:3px solid var(--lime);outline-offset:3px;border-radius:4px}
+    .wrap{max-width:1220px;margin:0 auto;padding:0 32px}
+    header.site{position:sticky;top:0;z-index:50;background:rgba(11,15,25,.9);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
+    header.site .wrap{display:flex;align-items:center;justify-content:space-between;height:76px}
+    .brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-weight:800;font-size:19px;letter-spacing:-.035em}
+    .brand-mark{width:34px;height:34px;border-radius:10px;background:var(--blue);color:var(--white);display:grid;place-items:center}.brand-mark svg{width:18px;height:18px}
+    .serif{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400}
+    nav.main{display:flex;gap:36px}nav.main a{text-decoration:none;font-size:14px;font-weight:600;color:var(--muted);transition:color .2s}nav.main a:hover,nav.main a[aria-current=page]{color:var(--ink)}
+    .btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border:1px solid var(--lime);border-radius:9px;background:var(--lime);color:var(--paper);font-size:13px;font-weight:650;text-decoration:none}
+    main{max-width:1220px;margin:auto;padding:64px 32px 88px}h1{font-size:clamp(48px,6.2vw,76px);line-height:.98;letter-spacing:-.06em;margin:0 0 12px}
+    .intro,.muted{color:var(--muted)}.intro{max-width:650px;font-size:18px;line-height:1.7;margin:0}
+    .documents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:36px}
     .card{min-width:0;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
     .card h2{margin:12px 0 5px;font-size:1.2rem;line-height:1.3}.card p{margin:0 0 16px;color:var(--muted);overflow-wrap:anywhere}
     .tag{display:inline-block;padding:3px 9px;border-radius:99px;background:#1E3A5F;color:#BFDBFE;font-size:12px;font-weight:700}
     .download{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border-radius:8px;background:var(--lime);color:var(--paper);font-weight:700;text-decoration:none}
-    .empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
-    @media(max-width:560px){header .wrap,main,footer{padding-left:16px;padding-right:16px}main{padding-top:32px}.documents{grid-template-columns:minmax(0,1fr)}}
+    .empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px;padding:20px max(24px,calc((100% - 1156px)/2))}
+    @media(max-width:700px){.wrap{padding:0 20px}header.site .wrap{height:68px}nav.main{display:none}main{padding:48px 20px 64px}}
+    @media(max-width:480px){.brand{font-size:17px}header.site .btn{padding:9px 11px;font-size:11px}footer{padding:20px 16px}}
   </style>
 </head>
 <body>
-  <header><div class="wrap"><a class="brand" href="/">StandUp AI</a><a href="/">Home</a></div></header>
+  <header class="site">
+    <div class="wrap">
+      <a href="/" class="brand" aria-label="StandUp AI Home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 19 6v5c0 4.5-2.8 7.7-7 10-4.2-2.3-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+        StandUp <span class="serif" style="color:var(--lime)">AI</span>
+      </a>
+      <nav class="main" aria-label="Main navigation">
+        <a href="/#mission">Our purpose</a>
+        <a href="/#news">News</a>
+        <a href="/documents" aria-current="page">Documents</a>
+        <a href="/#roadmap">Roadmap</a>
+        <a href="/#contribute">Get involved</a>
+      </nav>
+      <a href="/#signup" class="btn">Join Waitlist</a>
+    </div>
+  </header>
   <main>
     <h1>Documents &amp; resources</h1>
     <p class="intro">Public resources shared by StandUp AI. Select a document to download its PDF.</p>
     <section id="documents" class="documents" aria-live="polite"><p class="empty">Loading documents…</p></section>
   </main>
-  <footer>StandUp AI · <a href="mailto:hello@vasko.blog">Contact the project</a></footer>
+  <footer>StandUp AI · <a href="mailto:hello@vasko.blog" style="color:var(--blue)">Contact the project</a></footer>
   <script>
     (async()=>{
       const list=document.getElementById('documents');
