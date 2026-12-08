@@ -155,6 +155,8 @@ const HTML = `<!DOCTYPE html>
 
     /* Sections */
     section { padding: 104px 0; }
+    #mission { padding-bottom: 52px; }
+    #news { padding-top: 52px; }
     .eyebrow { color: var(--accent); }
     h2 {
       margin: 14px 0 0; max-width: 780px;
@@ -251,6 +253,8 @@ const HTML = `<!DOCTYPE html>
       h1 { font-size: clamp(52px, 13vw, 76px); }
       .lead { font-size: 16px; }
       section { padding: 76px 0; }
+      #mission { padding-bottom: 32px; }
+      #news { padding-top: 32px; }
       .row { grid-template-columns: 42px 1fr; gap: 8px 16px; padding: 24px 0; }
       .row h3 { font-size: 21px; }
       .row p { grid-column: 2; font-size: 14px; }
