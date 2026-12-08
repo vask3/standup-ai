@@ -1,6 +1,6 @@
 // src/index.js
 import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicDocuments, handlePublicNews } from './admin.js';
-import { authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
+import { authenticateMailRequest, authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect, mailLoginRedirect } from './auth.js';
 import { getDocument, renderDocument, renderPortal, renderPublicDocumentsPage } from './documents.js';
 import { MANAGE_HTML } from './manage.js';
 import { readSiteContent } from './site-content.js';
@@ -637,6 +637,25 @@ export default {
 
     if (url.pathname === '/auth/callback' && request.method === 'GET') {
       return handleAuthCallback(request);
+    }
+
+    if (url.pathname === '/mail' && (request.method === 'GET' || request.method === 'HEAD')) {
+      const auth = await authenticateMailRequest(request);
+      if (auth.status === 'unauthenticated') return mailLoginRedirect();
+      if (auth.status === 'unavailable') {
+        return authResponse('Authentication is temporarily unavailable. Please try again shortly.', 503);
+      }
+      if (auth.status !== 'authorized') {
+        return authResponse('This account does not have access to StandUp staff email.', 403);
+      }
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: 'https://mail.abv.bg/',
+          'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
+        },
+      });
     }
 
     if (url.pathname === '/in/login' && request.method === 'GET') {

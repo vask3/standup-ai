@@ -13,6 +13,13 @@ ends the `auth.vasko.blog` session. The token is stored in a Secure, HttpOnly
 cookie scoped to `/in`. The auth project must allow this exact callback:
 `https://standup.vasko.blog/auth/callback`.
 
+The staff mail gateway is available at `https://standup.vasko.blog/mail`.
+Project members, managers, and owners authenticate through `auth.vasko.blog`
+before being redirected to ABV webmail. Each employee must also sign in to ABV
+with their own `@standup.vasko.blog` mailbox credentials; the site never stores
+ABV passwords. ABV mailbox accounts and the domain's CNAME, MX, and SPF records
+must be configured with ABV before mail can be used.
+
 The site stores editable content, news, internal reports, and change-log entries
 in the existing Cloudflare KV namespace. Cover images are limited to 1 MB.
 Owners and managers can publish PDFs (up to 4 MB each) to the public
