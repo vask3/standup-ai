@@ -453,7 +453,6 @@ const HTML = `<!DOCTYPE html>
     <div class="wrap">
       <p>StandUp AI · Built on <a href="https://vasko.blog" target="_blank" rel="noopener">vasko.blog</a></p>
       <p class="disclaimer"><strong>Disclaimer:</strong> StandUp AI provides educational and civic information only and does not constitute formal legal advice. Always consult a parent, trusted adult, or qualified legal professional for serious legal matters.</p>
-      <a href="/in">Team workspace</a>
       <a href="/documents">Public documents</a>
       <p>© 2026–2027 StandUp AI. 100% Free &amp; Youth-Led.</p>
     </div>

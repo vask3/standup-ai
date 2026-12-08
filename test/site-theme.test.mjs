@@ -18,4 +18,5 @@ test('Worker landing page and static entry use the requested dark palette', asyn
   assert.match(workerHtml, /--paper-2: #131A2A/);
   assert.match(workerHtml, /createElement\('details'\)/);
   assert.match(workerHtml, /\(post\.documents \|\| \[\]\)\.forEach\(attachment =>/);
+  assert.doesNotMatch(workerHtml, />Team workspace<\/a>/);
 });
