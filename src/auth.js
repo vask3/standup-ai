@@ -102,6 +102,12 @@ export function clearSessionCookie() {
   return `${SESSION_COOKIE}=; Path=/in; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
 
+export function authLogoutRedirect() {
+  const logoutUrl = new URL('/logout', AUTH_ORIGIN);
+  logoutUrl.searchParams.set('redirect', SITE_ORIGIN);
+  return logoutUrl.toString();
+}
+
 export function authResponse(message, status) {
   return new Response(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

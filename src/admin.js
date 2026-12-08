@@ -1,8 +1,7 @@
-const SESSION_COOKIE = 'standup_admin';
-const SESSION_SECONDS = 12 * 60 * 60;
 const MAX_IMAGE_BYTES = 1024 * 1024;
 const MAX_UPLOAD_BYTES = MAX_IMAGE_BYTES + 16 * 1024;
 const MAX_ARTICLES = 24;
+import { DEFAULT_SITE_CONTENT } from './site-content.js';
 
 export const ADMIN_HTML = `<!doctype html>
 <html lang="en">
@@ -151,34 +150,233 @@ export const ADMIN_HTML = `<!doctype html>
 </body>
 </html>`;
 
-export async function handleAdminRequest(request, env) {
+export async function handleAdminRequest(request, env, actor) {
   const url = new URL(request.url);
-  const path = url.pathname;
+  const path = url.pathname.replace(/^\/in(?=\/api\/admin\/)/, '');
   const method = request.method;
 
-  if (path === '/api/admin/login' && method === 'POST') return login(request, env);
   if (!path.startsWith('/api/admin/')) return json({ error: 'Not found' }, 404);
-  if (method !== 'GET' && request.headers.get('Origin') !== url.origin) {
-    return json({ error: 'Invalid request origin' }, 403);
-  }
-  if (!(await isAuthenticated(request, env))) return json({ error: 'Authentication required' }, 401);
 
-  if (path === '/api/admin/session' && method === 'GET') return json({ authenticated: true });
-  if (path === '/api/admin/logout' && method === 'POST') {
-    return new Response(null, {
-      status: 204,
-      headers: { 'Set-Cookie': `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0` },
-    });
-  }
   if (path === '/api/admin/news' && method === 'GET') {
     return json({ posts: await listNews(env, true) });
   }
-  if (path === '/api/admin/news' && method === 'POST') return createNews(request, env);
-  if (path === '/api/admin/image' && method === 'POST') return uploadImage(request, env);
+  if (path === '/api/admin/news' && method === 'POST') return createNews(request, env, actor);
+  if (path === '/api/admin/image' && method === 'POST') return uploadImage(request, env, actor);
+
+  if (path === '/api/admin/content' && method === 'GET') {
+    return json({ content: await readContent(env) });
+  }
+  if (path === '/api/admin/content' && method === 'PUT') return updateContent(request, env, actor);
+
+  if (path === '/api/admin/reports' && method === 'GET') {
+    return json({ reports: await listReports(env) });
+  }
+  if (path === '/api/admin/reports' && method === 'POST') return createReport(request, env, actor);
+
+  if (path === '/api/admin/audit' && method === 'GET') {
+    return json({ entries: await listAudit(env) });
+  }
+  if (path === '/api/admin/audit.csv' && method === 'GET') {
+    return auditCsv(env);
+  }
 
   const deleteMatch = path.match(/^\/api\/admin\/news\/([a-f0-9-]+)$/);
-  if (deleteMatch && method === 'DELETE') return deleteNews(deleteMatch[1], env);
+  if (deleteMatch && method === 'PUT') return updateNews(deleteMatch[1], request, env, actor);
+  if (deleteMatch && method === 'DELETE') return deleteNews(deleteMatch[1], env, actor);
+
+  const reportMatch = path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
+  if (reportMatch && method === 'PATCH') return updateReport(reportMatch[1], request, env, actor);
   return json({ error: 'Not found' }, 404);
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    return json({ error: 'Invalid JSON body' }, 400);
+  }
+}
+
+async function readContent(env) {
+  const stored = await env.KV.get('site:content');
+  if (!stored) return structuredClone(DEFAULT_SITE_CONTENT);
+  return JSON.parse(stored);
+}
+
+async function updateContent(request, env, actor) {
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const roadmap = payload?.roadmap;
+  if (
+    typeof payload?.heroTitleFirst !== 'string' || !payload.heroTitleFirst.trim() || payload.heroTitleFirst.length > 80 ||
+    typeof payload?.heroTitleSecond !== 'string' || !payload.heroTitleSecond.trim() || payload.heroTitleSecond.length > 80 ||
+    typeof payload?.heroLead !== 'string' || !payload.heroLead.trim() || payload.heroLead.length > 700 ||
+    typeof payload?.missionTitle !== 'string' || !payload.missionTitle.trim() || payload.missionTitle.length > 300 ||
+    !Array.isArray(payload?.missionRows) || payload.missionRows.length !== DEFAULT_SITE_CONTENT.missionRows.length ||
+    typeof payload?.roadmapIntro !== 'string' || !payload.roadmapIntro.trim() || payload.roadmapIntro.length > 500 ||
+    typeof payload?.contributeTitle !== 'string' || !payload.contributeTitle.trim() || payload.contributeTitle.length > 200 ||
+    typeof payload?.contributeBody !== 'string' || !payload.contributeBody.trim() || payload.contributeBody.length > 600 ||
+    !Array.isArray(roadmap) || roadmap.length !== DEFAULT_SITE_CONTENT.roadmap.length
+  ) {
+    return json({ error: 'Complete all homepage fields within the character limits.' }, 400);
+  }
+  const missionRows = [];
+  for (const [index, item] of payload.missionRows.entries()) {
+    if (
+      typeof item?.title !== 'string' || !item.title.trim() || item.title.length > 100 ||
+      typeof item?.body !== 'string' || !item.body.trim() || item.body.length > 500
+    ) {
+      return json({ error: `Complete purpose statement ${index + 1} within the character limits.` }, 400);
+    }
+    missionRows.push({ title: item.title.trim(), body: item.body.trim() });
+  }
+  const cleanRoadmap = [];
+  for (const [index, item] of roadmap.entries()) {
+    if (
+      typeof item?.phase !== 'string' || !item.phase.trim() || item.phase.length > 100 ||
+      typeof item?.milestone !== 'string' || !item.milestone.trim() || item.milestone.length > 400 ||
+      !['Planned', 'In Progress', 'Complete'].includes(item?.status)
+    ) {
+      return json({ error: `Complete roadmap quarter ${index + 1} with valid text and status.` }, 400);
+    }
+    cleanRoadmap.push({ phase: item.phase.trim(), milestone: item.milestone.trim(), status: item.status });
+  }
+  const content = {
+    heroTitleFirst: payload.heroTitleFirst.trim(),
+    heroTitleSecond: payload.heroTitleSecond.trim(),
+    heroLead: payload.heroLead.trim(),
+    missionTitle: payload.missionTitle.trim(),
+    missionRows,
+    roadmapIntro: payload.roadmapIntro.trim(),
+    roadmap: cleanRoadmap,
+    contributeTitle: payload.contributeTitle.trim(),
+    contributeBody: payload.contributeBody.trim(),
+  };
+  const previous = await readContent(env);
+  const changedFields = Object.keys(content).filter(key => JSON.stringify(previous[key]) !== JSON.stringify(content[key]));
+  await env.KV.put('site:content', JSON.stringify(content));
+  await writeAudit(env, actor, 'site.content_updated', `Changed homepage fields: ${changedFields.join(', ') || 'no content changes'}`);
+  return json({ content });
+}
+
+async function createReport(request, env, actor) {
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
+  const details = typeof payload?.details === 'string' ? payload.details.trim() : '';
+  const category = payload?.category;
+  if (!title || title.length > 120 || !details || details.length > 4000) {
+    return json({ error: 'Add a report title and details within the character limits.' }, 400);
+  }
+  if (!['Incident', 'Risk', 'Content correction', 'Operational issue', 'Other'].includes(category)) {
+    return json({ error: 'Choose a valid report category.' }, 400);
+  }
+  const report = {
+    id: crypto.randomUUID(),
+    title,
+    category,
+    details,
+    status: 'Open',
+    createdAt: new Date().toISOString(),
+    createdBy: actorSummary(actor),
+    updatedAt: new Date().toISOString(),
+    updatedBy: actorSummary(actor),
+  };
+  await env.KV.put(`admin:report:${report.id}`, JSON.stringify(report));
+  await writeAudit(env, actor, 'report.created', `Created internal report: ${title}`);
+  return json({ report }, 201);
+}
+
+async function listReports(env) {
+  return listRecords(env, 'admin:report:');
+}
+
+async function updateReport(id, request, env, actor) {
+  const key = `admin:report:${id}`;
+  const stored = await env.KV.get(key);
+  if (!stored) return json({ error: 'Report not found' }, 404);
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  if (!['Open', 'In progress', 'Resolved'].includes(payload?.status)) {
+    return json({ error: 'Choose a valid report status.' }, 400);
+  }
+  const existing = JSON.parse(stored);
+  const report = {
+    ...existing,
+    status: payload.status,
+    updatedAt: new Date().toISOString(),
+    updatedBy: actorSummary(actor),
+  };
+  await env.KV.put(key, JSON.stringify(report));
+  await writeAudit(env, actor, 'report.status_updated', `Changed report "${report.title}" status from ${existing.status} to ${report.status}`);
+  return json({ report });
+}
+
+async function listAudit(env) {
+  return (await listRecords(env, 'admin:audit:')).slice(0, 200);
+}
+
+async function auditCsv(env) {
+  const entries = await listRecords(env, 'admin:audit:');
+  const rows = [
+    ['Timestamp', 'Actor email', 'Actor ID', 'Role', 'Action', 'Summary'],
+    ...entries.map(entry => [
+      entry.createdAt,
+      entry.actor.email,
+      entry.actor.id,
+      entry.actor.projectRole,
+      entry.action,
+      entry.summary,
+    ]),
+  ];
+  const csv = rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  return new Response(csv, {
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="standup-change-log.csv"',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+async function listRecords(env, prefix) {
+  const records = [];
+  let cursor;
+  do {
+    const page = await env.KV.list({ prefix, cursor, limit: 1000 });
+    const values = await Promise.all(page.keys.map(key => env.KV.get(key.name)));
+    for (const value of values) {
+      if (value) records.push(JSON.parse(value));
+    }
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
+  return records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+async function writeAudit(env, actor, action, summary) {
+  const entry = {
+    id: crypto.randomUUID(),
+    createdAt: new Date().toISOString(),
+    actor: actorSummary(actor),
+    action,
+    summary,
+  };
+  await env.KV.put(`admin:audit:${entry.createdAt}:${entry.id}`, JSON.stringify(entry));
+}
+
+function actorSummary(actor) {
+  return {
+    id: typeof actor?.id === 'string' ? actor.id.slice(0, 160) : '',
+    email: typeof actor?.email === 'string' ? actor.email.slice(0, 254) : '',
+    projectRole: actor?.projectRole,
+  };
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safeText = /^[\t\r\n ]*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safeText.replaceAll('"', '""')}"`;
 }
 
 export async function handlePublicNews(request, env) {
@@ -203,108 +401,7 @@ export async function handlePublicNews(request, env) {
   return json({ error: 'Not found' }, 404);
 }
 
-async function login(request, env) {
-  const url = new URL(request.url);
-  if (request.headers.get('Origin') !== url.origin) return json({ error: 'Invalid request origin' }, 403);
-  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 16) {
-    return json({ error: 'Admin access is not configured with a strong password.' }, 503);
-  }
-  if (Number(request.headers.get('Content-Length') || 0) > 2048) {
-    return json({ error: 'Request is too large.' }, 413);
-  }
-
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const attemptsKey = `admin:attempts:${ip}`;
-  let attempts;
-  try {
-    attempts = Number(await env.KV.get(attemptsKey) || 0);
-  } catch (error) {
-    console.error('Could not check admin login rate limit:', error);
-    return json({ error: 'Admin login is temporarily unavailable' }, 503);
-  }
-  if (attempts >= 8) return json({ error: 'Too many attempts. Try again in 15 minutes.' }, 429);
-
-  let payload;
-  try {
-    payload = await request.json();
-  } catch {
-    return json({ error: 'Invalid JSON body' }, 400);
-  }
-  if (typeof payload?.password !== 'string' || payload.password.length > 256 || !(await secureEqual(payload.password, env.ADMIN_PASSWORD))) {
-    try {
-      await env.KV.put(attemptsKey, String(attempts + 1), { expirationTtl: 900 });
-    } catch (error) {
-      console.error('Could not record admin login failure:', error);
-      return json({ error: 'Admin login is temporarily unavailable' }, 503);
-    }
-    return json({ error: 'Incorrect password' }, 401);
-  }
-
-  try {
-    await env.KV.delete(attemptsKey);
-  } catch (error) {
-    console.error('Could not clear admin login failures:', error);
-  }
-  const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-  const signature = await signSession(expires, env.ADMIN_PASSWORD);
-  return new Response(JSON.stringify({ authenticated: true }), {
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'no-store',
-      'Set-Cookie': `${SESSION_COOKIE}=${expires}.${signature}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`,
-    },
-  });
-}
-
-async function isAuthenticated(request, env) {
-  if (!env.ADMIN_PASSWORD) return false;
-  const cookie = request.headers.get('Cookie') || '';
-  const match = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(`${SESSION_COOKIE}=`));
-  if (!match) return false;
-  const [expiresText, signature] = match.slice(SESSION_COOKIE.length + 1).split('.');
-  const expires = Number(expiresText);
-  if (!Number.isSafeInteger(expires) || expires <= Math.floor(Date.now() / 1000) || !/^[A-Za-z0-9_-]{43}$/.test(signature || '')) return false;
-  return crypto.subtle.verify(
-    'HMAC',
-    await sessionKey(env.ADMIN_PASSWORD),
-    decodeBase64Url(signature),
-    new TextEncoder().encode(expiresText),
-  );
-}
-
-async function signSession(expires, password) {
-  const signature = await crypto.subtle.sign(
-    'HMAC',
-    await sessionKey(password),
-    new TextEncoder().encode(String(expires)),
-  );
-  return encodeBase64Url(signature);
-}
-
-async function sessionKey(password) {
-  return crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(password),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign', 'verify'],
-  );
-}
-
-async function secureEqual(first, second) {
-  const encoder = new TextEncoder();
-  const [firstHash, secondHash] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(first)),
-    crypto.subtle.digest('SHA-256', encoder.encode(second)),
-  ]);
-  const a = new Uint8Array(firstHash);
-  const b = new Uint8Array(secondHash);
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
-  return mismatch === 0;
-}
-
-async function createNews(request, env) {
+async function createNews(request, env, actor) {
   let payload;
   try {
     payload = await request.json();
@@ -331,13 +428,50 @@ async function createNews(request, env) {
     body,
     imageId,
     createdAt: new Date().toISOString(),
-    published: true,
+    published: payload?.published !== false,
   };
   await env.KV.put(`news:post:${post.id}`, JSON.stringify(post));
+  await writeAudit(env, actor, 'news.created', `Created news: ${title}`);
   return json({ post }, 201);
 }
 
-async function uploadImage(request, env) {
+async function validateNews(payload, env) {
+  const title = typeof payload?.title === 'string' ? payload.title.trim() : '';
+  const summary = typeof payload?.summary === 'string' ? payload.summary.trim() : '';
+  const body = typeof payload?.body === 'string' ? payload.body.trim() : '';
+  const imageId = payload?.imageId === null || payload?.imageId === undefined ? null : payload.imageId;
+  if (!title || title.length > 120 || !summary || summary.length > 240 || !body || body.length > 10000) {
+    return json({ error: 'Add a headline, short introduction and story within the character limits.' }, 400);
+  }
+  if (imageId !== null && (typeof imageId !== 'string' || !/^[a-f0-9-]{36}$/.test(imageId))) {
+    return json({ error: 'Invalid cover image.' }, 400);
+  }
+  if (imageId && !(await env.KV.get(`news:image:${imageId}`))) {
+    return json({ error: 'Upload the cover image again before publishing.' }, 400);
+  }
+  return { title, summary, body, imageId, published: payload?.published !== false };
+}
+
+async function updateNews(id, request, env, actor) {
+  const key = `news:post:${id}`;
+  const stored = await env.KV.get(key);
+  if (!stored) return json({ error: 'Update not found' }, 404);
+  const existing = JSON.parse(stored);
+  const payload = await readJson(request);
+  if (payload instanceof Response) return payload;
+  const fields = await validateNews(payload, env);
+  if (fields instanceof Response) return fields;
+  const post = { ...existing, ...fields };
+  const changedFields = Object.keys(fields).filter(key => JSON.stringify(existing[key]) !== JSON.stringify(fields[key]));
+  await env.KV.put(key, JSON.stringify(post));
+  if (existing.imageId && existing.imageId !== post.imageId) {
+    await env.KV.delete(`news:image:${existing.imageId}`);
+  }
+  await writeAudit(env, actor, 'news.updated', `Updated news "${post.title}" (fields: ${changedFields.join(', ') || 'no content changes'})`);
+  return json({ post });
+}
+
+async function uploadImage(request, env, actor) {
   if (Number(request.headers.get('Content-Length') || 0) > MAX_UPLOAD_BYTES) {
     return json({ error: 'Images must be smaller than 1 MB.' }, 413);
   }
@@ -361,6 +495,7 @@ async function uploadImage(request, env) {
   }
   const id = crypto.randomUUID();
   await env.KV.put(`news:image:${id}`, JSON.stringify({ contentType, base64: encodeBase64(bytes) }));
+  await writeAudit(env, actor, 'news.image_uploaded', `Uploaded cover image ${id}`);
   return json({ id }, 201);
 }
 
@@ -388,7 +523,7 @@ async function listNews(env, includeDrafts) {
   return posts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-async function deleteNews(id, env) {
+async function deleteNews(id, env, actor) {
   const key = `news:post:${id}`;
   const stored = await env.KV.get(key);
   if (!stored) return json({ error: 'Update not found' }, 404);
@@ -397,6 +532,7 @@ async function deleteNews(id, env) {
     env.KV.delete(key),
     post.imageId ? env.KV.delete(`news:image:${post.imageId}`) : Promise.resolve(),
   ]);
+  await writeAudit(env, actor, 'news.deleted', `Deleted news: ${post.title}`);
   return json({ deleted: true });
 }
 

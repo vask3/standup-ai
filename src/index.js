@@ -1,16 +1,17 @@
 // src/index.js
-import { ADMIN_HTML, handleAdminRequest, handlePublicNews } from './admin.js';
-import { authenticateRequest, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
+import { handleAdminRequest, handlePublicNews } from './admin.js';
+import { authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
 import { getDocument, renderDocument, renderPortal } from './documents.js';
+import { MANAGE_HTML } from './manage.js';
+import { readSiteContent } from './site-content.js';
 
 /**
  * StandUp AI — Cloudflare Worker
- * Serves the landing page, news, waitlist and password-protected news editor
+ * Serves the landing page, news, waitlist, and authenticated team workspace
  * @typedef {Object} Env
  * @property {KVNamespace} KV — KV binding for waitlist and news storage
  * @property {string} [RESEND_API_KEY] — secret used to send welcome emails
  * @property {string} [RESEND_FROM] — verified sender address
- * @property {string} [ADMIN_PASSWORD] — secret used to protect the news editor
  */
 
 // ============================================================
@@ -293,8 +294,8 @@ const HTML = `<!DOCTYPE html>
     <div class="wrap hero-grid reveal">
       <div>
         <div class="tag" aria-label="Status"><i></i><span class="mono">100% Free · Youth-Led · Launching 2027</span></div>
-        <h1 id="hero-title">Know your rights.<br><span class="serif">Own your voice.</span></h1>
-        <p class="lead">Young people face rules at school, at work and online—but those rules are hard to understand. StandUp AI turns them into clear, practical guidance, so you know your rights and what you can do next.</p>
+        <h1 id="hero-title"><span id="heroTitleFirst">Know your rights.</span><br><span class="serif" id="heroTitleSecond">Own your voice.</span></h1>
+        <p class="lead" id="heroLead">Young people face rules at school, at work and online—but those rules are hard to understand. StandUp AI turns them into clear, practical guidance, so you know your rights and what you can do next.</p>
 
         <form id="signup" class="signup" action="/api/waitlist" method="POST">
           <div class="signup-row">
@@ -356,18 +357,18 @@ const HTML = `<!DOCTYPE html>
       <div class="rows">
         <div class="row reveal">
           <div class="num mono">01</div>
-          <h3>No more legal jargon</h3>
-          <p>School rulebooks, first job contracts, and platform terms are written to confuse. We translate them into clear, actionable facts you can actually use.</p>
+          <h3 id="missionRow1Title">No more legal jargon</h3>
+          <p id="missionRow1Body">School rulebooks, first job contracts, and platform terms are written to confuse. We translate them into clear, actionable facts you can actually use.</p>
         </div>
         <div class="row reveal">
           <div class="num mono">02</div>
-          <h3>Safe &amp; grounded AI</h3>
-          <p>Strict safety guardrails and verified legal sources before launch — never guessing when your rights are on the line. Human review on every high-stakes answer.</p>
+          <h3 id="missionRow2Title">Safe &amp; grounded AI</h3>
+          <p id="missionRow2Body">Strict safety guardrails and verified legal sources before launch — never guessing when your rights are on the line. Human review on every high-stakes answer.</p>
         </div>
         <div class="row reveal">
           <div class="num mono">03</div>
-          <h3>Real civic impact</h3>
-          <p>Beyond knowing your rights, we help student councils and youth organizers draft petitions, proposals, and community campaigns that get results.</p>
+          <h3 id="missionRow3Title">Real civic impact</h3>
+          <p id="missionRow3Body">Beyond knowing your rights, we help student councils and youth organizers draft petitions, proposals, and community campaigns that get results.</p>
         </div>
       </div>
     </div>
@@ -387,7 +388,7 @@ const HTML = `<!DOCTYPE html>
     <div class="wrap">
       <p class="eyebrow mono">Execution plan</p>
       <h2 id="roadmap-title">2027 Roadmap</h2>
-      <p style="margin-top:16px;max-width:600px;color:var(--muted);">We are in pre-launch — assembling our youth team, advisory mentors, and safety framework. Dates are targets, not promises.</p>
+      <p id="roadmapIntro" style="margin-top:16px;max-width:600px;color:var(--muted);">We are in pre-launch — assembling our youth team, advisory mentors, and safety framework. Dates are targets, not promises.</p>
 
       <div class="roadmap reveal">
         <table>
@@ -430,7 +431,7 @@ const HTML = `<!DOCTYPE html>
       <div class="cta-band reveal">
         <p class="eyebrow mono">Join the build</p>
         <h2 id="contribute-title">Are you a teenager who wants to build this?</h2>
-        <p>We're looking for teen developers, UI/UX designers, researchers, and content creators to shape StandUp AI from day one. Mentors &amp; NGOs welcome too.</p>
+        <p id="contributeBody">We're looking for teen developers, UI/UX designers, researchers, and content creators to shape StandUp AI from day one. Mentors &amp; NGOs welcome too.</p>
         <div class="btn-row">
           <a href="mailto:hello@vasko.blog?subject=StandUp%20AI%20-%20Teen%20Contributor" class="btn light">Apply as Teen Contributor</a>
           <a href="mailto:hello@vasko.blog?subject=StandUp%20AI%20-%20Mentor%20%2F%20NGO%20Partnership" class="btn outline-light">Partner as Mentor / NGO</a>
@@ -502,6 +503,32 @@ const HTML = `<!DOCTYPE html>
         unavailable.textContent = 'Updates are temporarily unavailable.';
         newsGrid.append(unavailable);
       });
+
+      fetch('/api/site-content', { cache: 'no-store' }).then(response => {
+        if (!response.ok) throw new Error('Could not load site content');
+        return response.json();
+      }).then(({ content }) => {
+        document.getElementById('heroTitleFirst').textContent = content.heroTitleFirst;
+        document.getElementById('heroTitleSecond').textContent = content.heroTitleSecond;
+        document.getElementById('heroLead').textContent = content.heroLead;
+        document.getElementById('mission-title').textContent = content.missionTitle;
+        content.missionRows.forEach((entry, index) => {
+          document.getElementById('missionRow' + (index + 1) + 'Title').textContent = entry.title;
+          document.getElementById('missionRow' + (index + 1) + 'Body').textContent = entry.body;
+        });
+        document.getElementById('roadmapIntro').textContent = content.roadmapIntro;
+        document.getElementById('contribute-title').textContent = content.contributeTitle;
+        document.getElementById('contributeBody').textContent = content.contributeBody;
+        document.querySelectorAll('.roadmap tbody tr').forEach((row, index) => {
+          const entry = content.roadmap[index];
+          if (!entry) return;
+          row.querySelector('.phase').textContent = entry.phase;
+          row.querySelector('.desc').textContent = entry.milestone;
+          const status = row.querySelector('.status');
+          status.textContent = entry.status;
+          status.className = 'status ' + (entry.status === 'In Progress' ? 'now' : 'next');
+        });
+      }).catch(error => console.error(error));
 
       const revealItems = document.querySelectorAll('.reveal');
       if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -584,16 +611,7 @@ export default {
     }
 
     if (url.pathname === '/admin' && request.method === 'GET') {
-      return new Response(ADMIN_HTML, {
-        headers: {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-          'Referrer-Policy': 'no-referrer',
-          'X-Frame-Options': 'DENY',
-          'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-        },
-      });
+      return new Response(null, { status: 302, headers: { Location: '/in/manage', 'Cache-Control': 'no-store' } });
     }
 
     if (url.pathname === '/auth/callback' && request.method === 'GET') {
@@ -611,10 +629,37 @@ export default {
       return new Response(null, {
         status: 303,
         headers: {
-          Location: '/in',
+          Location: authLogoutRedirect(),
           'Set-Cookie': clearSessionCookie(),
           'Cache-Control': 'no-store',
+          'Referrer-Policy': 'no-referrer',
         },
+      });
+    }
+
+    if (url.pathname.startsWith('/in/api/admin/')) {
+      if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
+        return new Response(JSON.stringify({ error: 'Invalid request origin' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      const auth = await authenticateRequest(request);
+      if (auth.status !== 'authorized') {
+        const status = auth.status === 'unavailable' ? 503 : auth.status === 'forbidden' ? 403 : 401;
+        const error = status === 401 ? 'Authentication required' : status === 403 ? 'Owner or manager access required' : 'Authentication is temporarily unavailable';
+        return new Response(JSON.stringify({ error }), {
+          status,
+          headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      return handleAdminRequest(request, env, auth.user);
+    }
+
+    if (url.pathname.startsWith('/api/admin/')) {
+      return new Response(JSON.stringify({ error: 'Not found' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
       });
     }
 
@@ -640,10 +685,12 @@ export default {
       const document = getDocument(internalPath);
       const body = internalPath === '/in'
         ? renderPortal()
+        : internalPath === '/in/manage'
+          ? MANAGE_HTML
         : document
           ? renderDocument(document)
           : '<!doctype html><html lang="en"><title>Not found</title><h1>Not found</h1>';
-      const status = internalPath === '/in' || document ? 200 : 404;
+      const status = internalPath === '/in' || internalPath === '/in/manage' || document ? 200 : 404;
       return new Response(request.method === 'HEAD' ? null : body, {
         status,
         headers: {
@@ -652,13 +699,20 @@ export default {
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'strict-origin-when-cross-origin',
           'X-Frame-Options': 'DENY',
-          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         },
       });
     }
 
-    if (url.pathname.startsWith('/api/admin/')) {
-      return handleAdminRequest(request, env);
+    if (url.pathname === '/api/site-content' && request.method === 'GET') {
+      try {
+        return Response.json({ content: await readSiteContent(env) }, {
+          headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+        });
+      } catch (error) {
+        console.error('Could not read site content:', error);
+        return json({ error: 'Site content is temporarily unavailable' }, 503);
+      }
     }
 
     if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/')) {

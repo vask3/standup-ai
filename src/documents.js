@@ -161,7 +161,10 @@ export function renderPortal() {
   <main>
     <header><a href="/">StandUp AI</a><form action="/in/logout" method="post"><button type="submit">Sign out</button></form></header>
     <h1>Internal documents</h1>
-    <p>These project documents are available to members with access to the StandUp project.</p>
+    <p>These project documents are available to owners and managers of the StandUp project.</p>
+    <h2>Manage site</h2>
+    <p><a href="/in/manage">Open site management, reports, and change log</a></p>
+    <h2>Project documents</h2>
     <ul>
       <li><a href="/in/business-continuity">Business Continuity &amp; Recovery Plan</a></li>
       <li><a href="/in/code-of-conduct">Team Code of Conduct</a></li>
