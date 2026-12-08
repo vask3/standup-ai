@@ -2,6 +2,7 @@
 import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicDocuments, handlePublicNews } from './admin.js';
 import { authenticateMailRequest, authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect, mailLoginRedirect } from './auth.js';
 import { getDocument, renderDocument, renderPortal, renderPublicDocumentsPage } from './documents.js';
+import { handleMailApi, renderMailPage } from './mail.js';
 import { MANAGE_HTML } from './manage.js';
 import { readSiteContent } from './site-content.js';
 
@@ -639,6 +640,22 @@ export default {
       return handleAuthCallback(request);
     }
 
+    if (url.pathname.startsWith('/mail/api/')) {
+      if (request.method !== 'POST') {
+        return json({ error: 'Method not allowed' }, 405);
+      }
+      if (request.headers.get('Origin') !== url.origin) {
+        return json({ error: 'Invalid request origin' }, 403);
+      }
+      const auth = await authenticateMailRequest(request);
+      if (auth.status !== 'authorized') {
+        const status = auth.status === 'unavailable' ? 503 : auth.status === 'forbidden' ? 403 : 401;
+        const error = status === 401 ? 'Authentication required' : status === 403 ? 'Mail access is not available for this account' : 'Authentication is temporarily unavailable';
+        return json({ error }, status);
+      }
+      return handleMailApi(request, auth.user);
+    }
+
     if (url.pathname === '/mail' && (request.method === 'GET' || request.method === 'HEAD')) {
       const auth = await authenticateMailRequest(request);
       if (auth.status === 'unauthenticated') return mailLoginRedirect();
@@ -648,14 +665,21 @@ export default {
       if (auth.status !== 'authorized') {
         return authResponse('This account does not have access to StandUp staff email.', 403);
       }
-      return new Response(null, {
-        status: 302,
+      return new Response(request.method === 'HEAD' ? null : renderMailPage(auth.user?.email || ''), {
+        status: 200,
         headers: {
-          Location: 'https://mail.abv.bg/',
+          'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'Referrer-Policy': 'no-referrer',
+          'X-Content-Type-Options': 'nosniff',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         },
       });
+    }
+
+    if (url.pathname === '/mail' && request.method !== 'GET' && request.method !== 'HEAD') {
+      return json({ error: 'Method not allowed' }, 405);
     }
 
     if (url.pathname === '/in/login' && request.method === 'GET') {
