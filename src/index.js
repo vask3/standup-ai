@@ -1,6 +1,7 @@
 // src/index.js
 import { ADMIN_HTML, handleAdminRequest, handlePublicNews } from './admin.js';
-import { getDocument, renderDocument } from './documents.js';
+import { authenticateRequest, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
+import { getDocument, renderDocument, renderPortal } from './documents.js';
 
 /**
  * StandUp AI — Cloudflare Worker
@@ -442,11 +443,7 @@ const HTML = `<!DOCTYPE html>
     <div class="wrap">
       <p>StandUp AI · Built on <a href="https://vasko.blog" target="_blank" rel="noopener">vasko.blog</a></p>
       <p class="disclaimer"><strong>Disclaimer:</strong> StandUp AI provides educational and civic information only and does not constitute formal legal advice. Always consult a parent, trusted adult, or qualified legal professional for serious legal matters.</p>
-      <nav aria-label="Project documents">
-        <a href="/documents/business-continuity">Business continuity</a> ·
-        <a href="/documents/code-of-conduct">Code of conduct</a> ·
-        <a href="/documents/decision-log">Decision log</a>
-      </nav>
+      <a href="/in">Team workspace</a>
       <p>© 2026–2027 StandUp AI. 100% Free &amp; Youth-Led.</p>
     </div>
   </footer>
@@ -599,18 +596,63 @@ export default {
       });
     }
 
-    const document = request.method === 'GET' || request.method === 'HEAD'
-      ? getDocument(url.pathname)
-      : null;
-    if (document) {
-      return new Response(request.method === 'HEAD' ? null : renderDocument(document), {
+    if (url.pathname === '/auth/callback' && request.method === 'GET') {
+      return handleAuthCallback(request);
+    }
+
+    if (url.pathname === '/in/login' && request.method === 'GET') {
+      return loginRedirect();
+    }
+
+    if (url.pathname === '/in/logout' && request.method === 'POST') {
+      if (request.headers.get('Origin') !== 'https://standup.vasko.blog') {
+        return authResponse('Invalid sign-out request.', 403);
+      }
+      return new Response(null, {
+        status: 303,
+        headers: {
+          Location: '/in',
+          'Set-Cookie': clearSessionCookie(),
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+
+    const internalPath = url.pathname.replace(/\/+$/, '') || '/';
+    if ((internalPath === '/in' || internalPath.startsWith('/in/')) &&
+        (request.method === 'GET' || request.method === 'HEAD')) {
+      const auth = await authenticateRequest(request);
+      if (auth.status === 'unauthenticated') return loginRedirect(true);
+      if (auth.status === 'unavailable') {
+        return authResponse('Authentication is temporarily unavailable. Please try again shortly.', 503);
+      }
+      if (auth.status !== 'authorized') {
+        return new Response('Access to this project is not available for this account.', {
+          status: 403,
+          headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          },
+        });
+      }
+
+      const document = getDocument(internalPath);
+      const body = internalPath === '/in'
+        ? renderPortal()
+        : document
+          ? renderDocument(document)
+          : '<!doctype html><html lang="en"><title>Not found</title><h1>Not found</h1>';
+      const status = internalPath === '/in' || document ? 200 : 404;
+      return new Response(request.method === 'HEAD' ? null : body, {
+        status,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=300, stale-while-revalidate=600',
+          'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Referrer-Policy': 'strict-origin-when-cross-origin',
           'X-Frame-Options': 'DENY',
-          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
         },
       });
     }

@@ -1,5 +1,5 @@
 const DOCUMENTS = {
-  '/documents/business-continuity': {
+  '/in/business-continuity': {
     title: 'Business Continuity & Recovery Plan',
     description: 'StandUp AI internal plan for responding to service disruptions and recovering operations.',
     content: `
@@ -42,7 +42,7 @@ const DOCUMENTS = {
       <h2>Review and ownership</h2>
       <p>The Project Lead owns this plan. The Designated Maintainer performs the technical checks and backup tests. The Project Lead reviews this plan every six months and after any material incident or infrastructure change.</p>`,
   },
-  '/documents/code-of-conduct': {
+  '/in/code-of-conduct': {
     title: 'Team Code of Conduct',
     description: 'StandUp AI standards for respectful, safe, and responsible collaboration.',
     content: `
@@ -80,7 +80,7 @@ const DOCUMENTS = {
       <p>The Project Lead reviews reports fairly and shares details only with people needed to address them. Possible actions include a reminder of expectations, a safety plan, restricted access or participation, or ending a person's involvement. The response depends on the circumstances and does not prevent anyone from contacting appropriate external support or authorities.</p>
       <p>No one may retaliate against a person for raising a concern in good faith. This Code is reviewed every six months and after a significant safety incident.</p>`,
   },
-  '/documents/decision-log': {
+  '/in/decision-log': {
     title: 'Decision Log',
     description: 'StandUp AI process and reusable template for recording significant project decisions.',
     content: `
@@ -135,6 +135,43 @@ export function getDocument(pathname) {
   return DOCUMENTS[pathname.replace(/\/+$/, '')] ?? null;
 }
 
+export function renderPortal() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F6F5F0">
+  <title>Internal documents — StandUp AI</title>
+  <style>
+    :root { color-scheme: light; --paper: #F6F5F0; --ink: #1D2B24; --muted: #657168; --line: #DCE1D8; --green: #2C5140; --white: #FFFEFA; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.7 system-ui, sans-serif; }
+    main { max-width: 800px; margin: 0 auto; padding: 48px 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; letter-spacing: -.04em; }
+    ul { padding-left: 1.3em; }
+    li { margin: 1em 0; }
+    a { color: var(--green); }
+    button { border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); padding: 9px 13px; font: inherit; cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><a href="/">StandUp AI</a><form action="/in/logout" method="post"><button type="submit">Sign out</button></form></header>
+    <h1>Internal documents</h1>
+    <p>These project documents are available to members with access to the StandUp project.</p>
+    <ul>
+      <li><a href="/in/business-continuity">Business Continuity &amp; Recovery Plan</a></li>
+      <li><a href="/in/code-of-conduct">Team Code of Conduct</a></li>
+      <li><a href="/in/decision-log">Decision Log</a></li>
+    </ul>
+  </main>
+</body>
+</html>`;
+}
+
 export function renderDocument(document) {
   return `<!doctype html>
 <html lang="en">
@@ -150,9 +187,10 @@ export function renderDocument(document) {
     body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.7 system-ui, sans-serif; }
     a { color: var(--green); }
     a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    header { border-bottom: 1px solid var(--line); background: var(--white); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); background: var(--white); }
     header, main, footer { padding: 20px max(24px, calc((100% - 800px) / 2)); }
     header a { font-weight: 700; text-decoration: none; }
+    button { border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); padding: 8px 12px; font: inherit; cursor: pointer; }
     main { padding-top: 56px; padding-bottom: 64px; }
     h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; letter-spacing: -.04em; }
     h2 { margin-top: 2.2em; font-size: 1.35rem; line-height: 1.3; }
@@ -163,9 +201,9 @@ export function renderDocument(document) {
   </style>
 </head>
 <body>
-  <header><a href="/">StandUp AI</a></header>
+  <header><a href="/in">Internal documents</a><form action="/in/logout" method="post"><button type="submit">Sign out</button></form></header>
   <main>
-    <p><a href="/">← Back to home</a></p>
+    <p><a href="/in">← Back to internal documents</a></p>
     <h1>${document.title}</h1>
     ${document.content}
   </main>
