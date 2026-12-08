@@ -24,6 +24,7 @@ export const MANAGE_HTML = `<!doctype html>
     .item{border-top:1px solid var(--line);padding:13px 0}.item:first-child{margin-top:12px}.item-title{font-weight:700}.item p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
     .badge{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:12px}
     .image-preview{display:block;max-width:240px;max-height:140px;margin-top:10px;border-radius:8px}.hidden{display:none!important}
+    .file-list{margin:8px 0;padding-left:22px;color:var(--muted);font-size:13px}.mail-preview{padding:16px;border:1px solid var(--line);border-radius:8px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}.danger-copy{color:#8f382e}
     @media(max-width:600px){.shell{padding:18px 14px 56px}.panel{padding:17px}}
   </style>
 </head>
@@ -31,7 +32,7 @@ export const MANAGE_HTML = `<!doctype html>
 <main class="shell">
   <header><a href="/in">← Internal workspace</a><form action="/in/logout" method="post"><button class="btn secondary">Sign out</button></form></header>
   <h1>Site management</h1><p class="muted">Changes are recorded with your account. Internal reports are visible only to authorized project managers.</p>
-  <nav class="tabs"><a href="#news">News</a><a href="#content">Homepage &amp; roadmap</a><a href="#reports">Internal reports</a><a href="#audit">Change log</a></nav>
+  <nav class="tabs"><a href="#news">News</a><a href="#newsletter">Newsletter</a><a href="#sponsor-email">Sponsor email</a><a href="#content">Homepage &amp; roadmap</a><a href="#reports">Internal reports</a><a href="#audit">Change log</a></nav>
   <div class="grid">
     <section class="panel" id="news">
       <h2>News</h2><p class="help">Create, edit, publish, unpublish, or remove updates.</p>
@@ -43,9 +44,33 @@ export const MANAGE_HTML = `<!doctype html>
         <p class="help">Sends the headline, summary, and draft to OpenRouter. Review every suggestion; AI can make mistakes.</p>
         <label for="newsImage">Cover image (optional)</label><input id="newsImage" type="file" accept="image/jpeg,image/png,image/webp">
         <p class="help">JPG, PNG or WebP, resized in your browser and limited to 1 MB.</p><img id="imagePreview" class="image-preview hidden" alt="Cover preview">
+        <label for="newsDocuments">Documents (optional)</label><input id="newsDocuments" type="file" accept="application/pdf,.pdf" multiple>
+        <p class="help">Attach up to 5 PDF documents, 4 MB each. They appear as downloads inside the news item.</p><ul id="documentList" class="file-list"></ul>
         <label><input id="newsPublished" type="checkbox" checked> Published on the public homepage</label>
         <div class="actions"><button id="saveNews" class="btn">Publish update</button><button id="clearNews" type="reset" class="btn secondary">Clear</button></div><p id="newsMessage" class="message" aria-live="polite"></p>
       </form><div id="newsList"></div>
+    </section>
+    <section class="panel" id="newsletter">
+      <h2>Waitlist newsletter</h2><p class="help">One message per subscribed waitlist address. Unsubscribed addresses are skipped. The verified StandUp AI sender is used.</p>
+      <p id="newsletterCount" class="badge" aria-live="polite">Checking subscribed addresses…</p>
+      <form id="newsletterForm">
+        <label for="newsletterSubject">Subject</label><input id="newsletterSubject" type="text" maxlength="180" required>
+        <label for="newsletterFormat">Message format</label><select id="newsletterFormat"><option value="text">Plain text</option><option value="html">HTML</option></select>
+        <label for="newsletterBody">Message</label><textarea id="newsletterBody" maxlength="30000" required placeholder="Write plain text or paste trusted email HTML."></textarea>
+        <p class="help">HTML is sent as written, followed by a required unsubscribe footer. Your request is split into provider batches.</p>
+        <div class="actions"><button id="sendNewsletter" class="btn">Review and send newsletter</button></div><p id="newsletterMessage" class="message" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="panel" id="sponsor-email">
+      <h2>Email a sponsor</h2><p class="help">The message is sent from StandUp AI's verified sender, not your personal mailbox. A fixed signature is always appended.</p>
+      <form id="sponsorForm">
+        <label for="sponsorRecipient">Recipient email</label><input id="sponsorRecipient" type="email" maxlength="254" required>
+        <label for="sponsorSubject">Subject</label><input id="sponsorSubject" type="text" maxlength="180" required>
+        <label for="sponsorFormat">Message format</label><select id="sponsorFormat"><option value="text">Plain text</option><option value="html">HTML</option></select>
+        <label for="sponsorBody">Message</label><textarea id="sponsorBody" maxlength="30000" required placeholder="Write your message. The founder signature is appended automatically."></textarea>
+        <p class="help">Signature: Vasil Terziev · Founder of StandupAI · vasko@vasko.blog</p>
+        <div class="actions"><button id="sendSponsor" class="btn">Review and send email</button></div><p id="sponsorMessage" class="message" aria-live="polite"></p>
+      </form>
     </section>
     <section class="panel" id="content">
       <h2>Homepage &amp; roadmap</h2><p class="help">Plain text only; content is rendered as text, not HTML.</p>
@@ -80,7 +105,7 @@ export const MANAGE_HTML = `<!doctype html>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  let editingId = null, selectedImageId = null, selectedImage = null;
+  let editingId = null, selectedImageId = null, selectedImage = null, selectedDocumentIds = [], selectedDocuments = [];
   const api = async (path, options = {}) => {
     const headers = new Headers(options.headers || {});
     if (!(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
@@ -91,9 +116,26 @@ export const MANAGE_HTML = `<!doctype html>
     return data;
   };
   const message = (id, text, error = false) => { $(id).textContent = text; $(id).className = 'message' + (error ? ' error' : ' success'); };
-  const clearNews = () => { editingId = null; selectedImageId = null; selectedImage = null; $('newsForm').reset(); $('newsPublished').checked = true; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden'); };
+  const renderDocumentList = () => {
+    const list=$('documentList');list.replaceChildren();
+    selectedDocumentIds.forEach((document,index)=>{
+      const item=document.createElement('li'),remove=document.createElement('button');
+      item.append(document.createElement('span'));item.firstChild.textContent=document.name||document.id;
+      remove.type='button';remove.className='btn secondary';remove.textContent='Remove';
+      remove.addEventListener('click',()=>{selectedDocumentIds.splice(index,1);renderDocumentList();});
+      item.append(' ',remove);list.append(item);
+    });
+    selectedDocuments.forEach((file,index)=>{
+      const item=document.createElement('li'),remove=document.createElement('button');
+      item.append(document.createElement('span'));item.firstChild.textContent=file.name+' (ready to upload)';
+      remove.type='button';remove.className='btn secondary';remove.textContent='Remove';
+      remove.addEventListener('click',()=>{selectedDocuments.splice(index,1);renderDocumentList();});
+      item.append(' ',remove);list.append(item);
+    });
+  };
+  const clearNews = () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; selectedDocuments=[]; $('newsForm').reset(); $('newsPublished').checked = true; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden');renderDocumentList(); };
 
-  $('newsForm').addEventListener('reset', () => { editingId = null; selectedImageId = null; selectedImage = null; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden'); });
+  $('newsForm').addEventListener('reset', () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; selectedDocuments=[]; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden');renderDocumentList(); });
   $('clearNews').addEventListener('click', clearNews);
   $('expandNews').addEventListener('click',async()=>{
     const button=$('expandNews');
@@ -116,11 +158,18 @@ export const MANAGE_HTML = `<!doctype html>
       $('imagePreview').src=URL.createObjectURL(selectedImage); $('imagePreview').classList.remove('hidden');
     } catch (error) { message('newsMessage',error.message,true); }
   });
+  $('newsDocuments').addEventListener('change',()=>{
+    selectedDocuments=Array.from($('newsDocuments').files||[]);
+    if(selectedDocumentIds.length+selectedDocuments.length>5){selectedDocuments=[];$('newsDocuments').value='';message('newsMessage','A news item can have up to 5 PDF documents.',true);}
+    else if(selectedDocuments.some(file=>file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf')||file.size>4*1024*1024)){selectedDocuments=[];$('newsDocuments').value='';message('newsMessage','Choose PDF files up to 4 MB each.',true);}
+    renderDocumentList();
+  });
   $('newsForm').addEventListener('submit',async event=>{
     event.preventDefault(); $('saveNews').disabled=true;
     try {
       if (selectedImage) { const form = new FormData(); form.append('image',selectedImage,'cover.webp'); selectedImageId=(await api('/in/api/admin/image',{method:'POST',body:form})).id; }
-      const payload={title:$('newsTitle').value,summary:$('newsSummary').value,body:$('newsBody').value,imageId:selectedImageId,published:$('newsPublished').checked};
+      for(const file of [...selectedDocuments]){const form=new FormData();form.append('document',file,file.name);const uploaded=await api('/in/api/admin/document',{method:'POST',body:form});selectedDocumentIds.push({id:uploaded.id,name:uploaded.name});selectedDocuments=selectedDocuments.filter(item=>item!==file);renderDocumentList();}
+      const payload={title:$('newsTitle').value,summary:$('newsSummary').value,body:$('newsBody').value,imageId:selectedImageId,documents:selectedDocumentIds.map(document=>document.id),published:$('newsPublished').checked};
       await api(editingId?'/in/api/admin/news/'+editingId:'/in/api/admin/news',{method:editingId?'PUT':'POST',body:JSON.stringify(payload)});
       clearNews(); message('newsMessage','Update saved.'); await loadNews();
     } catch(error) { message('newsMessage',error.message,true); }
@@ -133,7 +182,7 @@ export const MANAGE_HTML = `<!doctype html>
       const title=document.createElement('div');title.className='item-title';title.textContent=post.title;
       const meta=document.createElement('span');meta.className='badge';meta.textContent=post.published?'Published':'Draft';
       const edit=document.createElement('button');edit.type='button';edit.className='btn secondary';edit.textContent='Edit';
-      edit.addEventListener('click',()=>{editingId=post.id;$('newsTitle').value=post.title;$('newsSummary').value=post.summary;$('newsBody').value=post.body;$('newsPublished').checked=post.published;$('saveNews').textContent='Save changes';selectedImageId=post.imageId||null;$('newsForm').scrollIntoView({behavior:'smooth'});});
+      edit.addEventListener('click',()=>{editingId=post.id;$('newsTitle').value=post.title;$('newsSummary').value=post.summary;$('newsBody').value=post.body;$('newsPublished').checked=post.published;$('saveNews').textContent='Save changes';selectedImageId=post.imageId||null;selectedDocumentIds=post.documents||[];selectedDocuments=[];renderDocumentList();$('newsForm').scrollIntoView({behavior:'smooth'});});
       const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='Delete';
       remove.addEventListener('click',async()=>{if(!confirm('Delete this update?'))return;try{await api('/in/api/admin/news/'+post.id,{method:'DELETE',body:'{}'});await loadNews();}catch(error){message('newsMessage',error.message,true);}});
       item.append(title,meta,edit,remove);list.append(item);
@@ -159,6 +208,33 @@ export const MANAGE_HTML = `<!doctype html>
   $('reportForm').addEventListener('submit',async event=>{
     event.preventDefault();try{await api('/in/api/admin/reports',{method:'POST',body:JSON.stringify({title:$('reportTitle').value,category:$('reportType').value,details:$('reportDetails').value})});$('reportForm').reset();message('reportMessage','Internal report created.');await loadReports();}catch(error){message('reportMessage',error.message,true);}
   });
+  $('newsletterForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    let counts;
+    try{counts=await api('/in/api/admin/newsletter/recipients');}
+    catch(error){message('newsletterMessage',error.message,true);return;}
+    if(!counts.recipients){message('newsletterMessage','There are no subscribed waitlist addresses.',true);return;}
+    if(counts.recipients>counts.limit){message('newsletterMessage','There are '+counts.recipients+' subscribers; the single-send limit is '+counts.limit+'. No emails were sent.',true);return;}
+    const count=prompt('Send to '+counts.recipients+' subscribed addresses ('+counts.unsubscribed+' unsubscribed addresses will be skipped)? Type SEND to confirm.');
+    if(count!=='SEND')return;
+    const button=$('sendNewsletter');button.disabled=true;message('newsletterMessage','Sending newsletter…');
+    try{
+      const result=await api('/in/api/admin/newsletter',{method:'POST',body:JSON.stringify({subject:$('newsletterSubject').value,format:$('newsletterFormat').value,body:$('newsletterBody').value})});
+      message('newsletterMessage','Accepted by email provider for '+result.sent+' of '+result.recipients+' subscribers.'+(result.failed?' '+result.failed+' failed; see the change log.':''),Boolean(result.failed));
+      await loadAudit();
+    }catch(error){message('newsletterMessage',error.message,true);await loadAudit().catch(()=>{});}
+    finally{button.disabled=false;}
+  });
+  $('sponsorForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!confirm('Send this email to '+$('sponsorRecipient').value+'? The fixed founder signature will be appended.'))return;
+    const button=$('sendSponsor');button.disabled=true;message('sponsorMessage','Sending email…');
+    try{
+      await api('/in/api/admin/sponsor-email',{method:'POST',body:JSON.stringify({to:$('sponsorRecipient').value,subject:$('sponsorSubject').value,format:$('sponsorFormat').value,body:$('sponsorBody').value})});
+      message('sponsorMessage','Email accepted by the provider.');$('sponsorForm').reset();await loadAudit();
+    }catch(error){message('sponsorMessage',error.message,true);await loadAudit().catch(()=>{});}
+    finally{button.disabled=false;}
+  });
   async function loadReports(){
     const {reports}=await api('/in/api/admin/reports');const list=$('reportList');list.replaceChildren();
     reports.forEach(report=>{const item=document.createElement('article');item.className='item';const title=document.createElement('div');title.className='item-title';title.textContent=report.title;const detail=document.createElement('p');detail.textContent=report.details;const meta=document.createElement('span');meta.className='badge';meta.textContent=report.category+' · '+report.status+' · '+new Date(report.createdAt).toLocaleString()+' · '+(report.createdBy.email||report.createdBy.id);const select=document.createElement('select');for(const status of ['Open','In progress','Resolved']){const option=document.createElement('option');option.textContent=status;select.append(option);}select.value=report.status;select.addEventListener('change',async()=>{try{await api('/in/api/admin/reports/'+report.id,{method:'PATCH',body:JSON.stringify({status:select.value})});await loadReports();}catch(error){message('reportMessage',error.message,true);}});item.append(title,detail,meta,select);list.append(item);});
@@ -167,7 +243,11 @@ export const MANAGE_HTML = `<!doctype html>
     const {entries}=await api('/in/api/admin/audit');const list=$('auditList');list.replaceChildren();
     entries.forEach(entry=>{const item=document.createElement('article');item.className='item';const title=document.createElement('div');title.className='item-title';title.textContent=entry.action;const detail=document.createElement('p');detail.textContent=entry.summary+' · '+(entry.actor.email||entry.actor.id||'Project manager');const time=document.createElement('span');time.className='badge';time.textContent=new Date(entry.createdAt).toLocaleString();item.append(title,detail,time);list.append(item);});
   }
-  Promise.all([loadNews(),loadContent(),loadReports(),loadAudit()]).catch(error=>{console.error(error);for(const id of ['newsMessage','contentMessage','reportMessage'])message(id,error.message,true);});
+  async function loadNewsletterRecipientCount(){
+    const counts=await api('/in/api/admin/newsletter/recipients');
+    $('newsletterCount').textContent=counts.recipients+' subscribed · '+counts.unsubscribed+' unsubscribed';
+  }
+  Promise.all([loadNews(),loadContent(),loadReports(),loadAudit(),loadNewsletterRecipientCount()]).catch(error=>{console.error(error);for(const id of ['newsMessage','contentMessage','reportMessage'])message(id,error.message,true);});
 })();
 </script>
 </body>

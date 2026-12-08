@@ -1,5 +1,5 @@
 // src/index.js
-import { handleAdminRequest, handlePublicNews } from './admin.js';
+import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicNews } from './admin.js';
 import { authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
 import { getDocument, renderDocument, renderPortal } from './documents.js';
 import { MANAGE_HTML } from './manage.js';
@@ -176,7 +176,10 @@ const HTML = `<!DOCTYPE html>
     .news-date { color: var(--accent); font: 10px 'JetBrains Mono', monospace; letter-spacing: .1em; text-transform: uppercase; }
     .news-card h3 { margin: 10px 0 8px; font-size: 20px; line-height: 1.2; letter-spacing: -.03em; }
     .news-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
-    .news-body { margin-top: 12px !important; color: var(--ink) !important; white-space: pre-line; }
+    .news-body { margin-top: 12px !important; color: var(--ink) !important; }
+    .news-body summary { color: var(--green); font-size: 13px; font-weight: 700; cursor: pointer; }
+    .news-body p { margin-top: 10px; color: var(--ink); white-space: pre-line; }
+    .news-body a { display: block; margin-top: 8px; color: var(--green); font-size: 13px; font-weight: 650; }
     .news-empty { color: var(--muted); }
 
     /* Roadmap table */
@@ -489,10 +492,22 @@ const HTML = `<!DOCTYPE html>
           title.textContent = post.title;
           const summary = document.createElement('p');
           summary.textContent = post.summary;
+          const story = document.createElement('details');
+          story.className = 'news-body';
+          const readMore = document.createElement('summary');
+          readMore.textContent = 'Read more';
+          story.addEventListener('toggle', () => { readMore.textContent = story.open ? 'Read less' : 'Read more'; });
           const body = document.createElement('p');
-          body.className = 'news-body';
           body.textContent = post.body;
-          copy.append(date, title, summary, body);
+          story.append(readMore, body);
+          (post.documents || []).forEach(document => {
+            const link = document.createElement('a');
+            link.href = '/news-documents/' + encodeURIComponent(document.id);
+            link.textContent = 'Download ' + document.name;
+            link.setAttribute('download', document.name);
+            story.append(link);
+          });
+          copy.append(date, title, summary, story);
           card.append(copy);
           newsGrid.append(card);
         });
@@ -715,7 +730,11 @@ export default {
       }
     }
 
-    if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/')) {
+    if (url.pathname === '/newsletter/unsubscribe') {
+      return handleNewsletterUnsubscribe(request, env);
+    }
+
+    if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/') || url.pathname.startsWith('/news-documents/')) {
       return handlePublicNews(request, env);
     }
 
@@ -781,7 +800,8 @@ async function handleWaitlist(request, env) {
     const existing = await env.KV.get(key);
     alreadyRegistered = Boolean(existing);
     if (!existing) {
-      await env.KV.put(key, new Date().toISOString());
+      const createdAt = new Date().toISOString();
+      await env.KV.put(key, createdAt, { metadata: { createdAt, newsletterUnsubscribed: false } });
     }
     emailAlreadySent = Boolean(await env.KV.get(welcomeKey));
   } catch (e) {
