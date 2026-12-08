@@ -112,6 +112,8 @@ test('sponsor email uses the verified sender, fixed signature, and audit event',
   assert.equal(sentMessage.from, env.RESEND_FROM);
   assert.equal(sentMessage.reply_to, 'vasko@vasko.blog');
   assert.match(sentMessage.text, /Vasil Terziev\nFounder of StandupAI\nvasko@vasko.blog$/);
+  assert.match(sentMessage.html, /<table role="presentation"/);
+  assert.match(sentMessage.html, /background:#3B82F6/);
   assert.match(sentMessage.html, /Founder of StandupAI/);
   const audit = await worker.fetch(adminRequest('/audit'), env);
   assert.ok((await audit.json()).entries.some(entry => entry.action === 'email.sponsor_sent' && entry.summary.includes('sponsor@example.test')));
@@ -182,4 +184,46 @@ test('PDF attachments are validated and only served for published news', async t
   })), env);
   const privateDownload = await worker.fetch(new Request(`https://standup.vasko.blog/news-documents/${draftDocument.id}`), env);
   assert.equal(privateDownload.status, 404);
+  const privateLibraryDownload = await worker.fetch(new Request(`https://standup.vasko.blog/documents/${draftDocument.id}`), env);
+  assert.equal(privateLibraryDownload.status, 404);
+});
+
+test('public documents are listed, downloadable, and removable from the library', async t => {
+  const env = createEnvironment();
+  installFetchMock(t, async () => { throw new Error('Unexpected external request'); });
+  const page = await worker.fetch(new Request('https://standup.vasko.blog/documents'), env);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Documents &amp; resources/);
+
+  const invalid = new FormData();
+  invalid.append('title', 'Invalid file');
+  invalid.append('document', new File(['not a PDF'], 'bad.pdf', { type: 'application/pdf' }));
+  const invalidUpload = await worker.fetch(adminRequest('/documents', 'POST', invalid, null), env);
+  assert.equal(invalidUpload.status, 400);
+
+  const form = new FormData();
+  form.append('title', 'Youth rights guide');
+  form.append('description', 'A practical introduction to key rights.');
+  form.append('document', new File(['%PDF-1.7\npublic'], 'guide.pdf', { type: 'application/pdf' }));
+  const upload = await worker.fetch(adminRequest('/documents', 'POST', form, null), env);
+  assert.equal(upload.status, 201);
+  const { document } = await upload.json();
+
+  const listingResponse = await worker.fetch(new Request('https://standup.vasko.blog/api/documents'), env);
+  assert.equal(listingResponse.status, 200);
+  const listing = await listingResponse.json();
+  assert.deepEqual(listing.documents.map(item => item.title), ['Youth rights guide']);
+  assert.equal(Object.hasOwn(listing.documents[0], 'base64'), false);
+
+  const download = await worker.fetch(new Request(`https://standup.vasko.blog/documents/${document.id}`), env);
+  assert.equal(download.status, 200);
+  assert.match(download.headers.get('Content-Disposition'), /attachment/);
+  assert.match(await download.text(), /^%PDF-1\.7/);
+
+  const removed = await worker.fetch(adminRequest(`/documents/${document.id}`, 'DELETE', '{}'), env);
+  assert.equal(removed.status, 200);
+  assert.equal((await (await worker.fetch(new Request('https://standup.vasko.blog/api/documents'), env)).json()).documents.length, 0);
+  assert.equal((await worker.fetch(new Request(`https://standup.vasko.blog/documents/${document.id}`), env)).status, 404);
+  const audit = await worker.fetch(adminRequest('/audit'), env);
+  assert.ok((await audit.json()).entries.some(entry => entry.action === 'document.unpublished'));
 });

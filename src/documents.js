@@ -141,10 +141,10 @@ export function renderPortal() {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F6F5F0">
+  <meta name="theme-color" content="#0B0F19">
   <title>Internal documents — StandUp AI</title>
   <style>
-    :root { color-scheme: light; --paper: #F6F5F0; --ink: #1D2B24; --muted: #657168; --line: #DCE1D8; --green: #2C5140; --white: #FFFEFA; }
+    :root { color-scheme: dark; --paper: #0B0F19; --surface: #131A2A; --ink: #F8FAFC; --muted: #94A3B8; --line: #263248; --blue: #3B82F6; --lime: #A3E635; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.7 system-ui, sans-serif; }
     main { max-width: 800px; margin: 0 auto; padding: 48px 24px; }
@@ -152,9 +152,10 @@ export function renderPortal() {
     h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; letter-spacing: -.04em; }
     ul { padding-left: 1.3em; }
     li { margin: 1em 0; }
-    a { color: var(--green); }
-    button { border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); padding: 9px 13px; font: inherit; cursor: pointer; }
-    :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
+    a { color: var(--blue); }
+    button { border: 1px solid var(--lime); border-radius: 7px; background: var(--lime); color: var(--paper); padding: 9px 13px; font: inherit; cursor: pointer; }
+    :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+    @media (max-width: 560px) { main { padding: 24px 16px; } header { align-items: flex-start; } }
   </style>
 </head>
 <body>
@@ -182,25 +183,26 @@ export function renderDocument(document) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="${document.description}">
-  <meta name="theme-color" content="#F6F5F0">
+  <meta name="theme-color" content="#0B0F19">
   <title>${document.title} — StandUp AI</title>
   <style>
-    :root { color-scheme: light; --paper: #F6F5F0; --ink: #1D2B24; --muted: #657168; --line: #DCE1D8; --accent: #C2573E; --green: #2C5140; --white: #FFFEFA; }
+    :root { color-scheme: dark; --paper: #0B0F19; --surface: #131A2A; --ink: #F8FAFC; --muted: #94A3B8; --line: #263248; --accent: #A3E635; --blue: #3B82F6; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.7 system-ui, sans-serif; }
-    a { color: var(--green); }
+    a { color: var(--blue); }
     a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); background: var(--white); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
     header, main, footer { padding: 20px max(24px, calc((100% - 800px) / 2)); }
     header a { font-weight: 700; text-decoration: none; }
-    button { border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); padding: 8px 12px; font: inherit; cursor: pointer; }
+    button { border: 1px solid var(--accent); border-radius: 7px; background: var(--accent); color: var(--paper); padding: 8px 12px; font: inherit; cursor: pointer; }
     main { padding-top: 56px; padding-bottom: 64px; }
     h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; letter-spacing: -.04em; }
     h2 { margin-top: 2.2em; font-size: 1.35rem; line-height: 1.3; }
     li { margin: .55em 0; padding-left: .25em; }
-    .meta { padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); color: var(--muted); font-size: .9rem; }
-    pre { overflow-x: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--white); font: .85rem/1.6 ui-monospace, monospace; }
+    .meta { padding: 16px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: .9rem; }
+    pre { overflow-x: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: .85rem/1.6 ui-monospace, monospace; }
     footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    @media (max-width: 560px) { header, main, footer { padding-left: 16px; padding-right: 16px; } header { align-items: flex-start; } main { padding-top: 32px; } }
   </style>
 </head>
 <body>
@@ -211,6 +213,64 @@ export function renderDocument(document) {
     ${document.content}
   </main>
   <footer>StandUp AI · <a href="mailto:hello@vasko.blog">Contact the project</a></footer>
+</body>
+</html>`;
+}
+
+export function renderPublicDocumentsPage() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0B0F19">
+  <meta name="description" content="Public documents and resources from StandUp AI.">
+  <title>Documents — StandUp AI</title>
+  <style>
+    :root{color-scheme:dark;--paper:#0B0F19;--surface:#131A2A;--ink:#F8FAFC;--muted:#94A3B8;--line:#263248;--blue:#3B82F6;--lime:#A3E635}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.65 system-ui,sans-serif}
+    a{color:var(--blue)}:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+    header{border-bottom:1px solid var(--line);background:var(--surface)}header .wrap,main,footer{max-width:1000px;margin:auto;padding:20px 24px}
+    header .wrap{display:flex;justify-content:space-between;align-items:center;gap:16px}.brand{font-weight:750;color:var(--ink);text-decoration:none}
+    main{padding-top:48px;padding-bottom:64px}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1;letter-spacing:-.04em;margin:0 0 8px}
+    .intro,.muted{color:var(--muted)}.documents{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin-top:30px}
+    .card{min-width:0;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+    .card h2{margin:12px 0 5px;font-size:1.2rem;line-height:1.3}.card p{margin:0 0 16px;color:var(--muted);overflow-wrap:anywhere}
+    .tag{display:inline-block;padding:3px 9px;border-radius:99px;background:#1E3A5F;color:#BFDBFE;font-size:12px;font-weight:700}
+    .download{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:9px 14px;border-radius:8px;background:var(--lime);color:var(--paper);font-weight:700;text-decoration:none}
+    .empty{padding:18px;border:1px dashed var(--line);border-radius:12px;color:var(--muted)}footer{border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+    @media(max-width:560px){header .wrap,main,footer{padding-left:16px;padding-right:16px}main{padding-top:32px}.documents{grid-template-columns:minmax(0,1fr)}}
+  </style>
+</head>
+<body>
+  <header><div class="wrap"><a class="brand" href="/">StandUp AI</a><a href="/">Home</a></div></header>
+  <main>
+    <h1>Documents &amp; resources</h1>
+    <p class="intro">Public resources shared by StandUp AI. Select a document to download its PDF.</p>
+    <section id="documents" class="documents" aria-live="polite"><p class="empty">Loading documents…</p></section>
+  </main>
+  <footer>StandUp AI · <a href="mailto:hello@vasko.blog">Contact the project</a></footer>
+  <script>
+    (async()=>{
+      const list=document.getElementById('documents');
+      try{
+        const response=await fetch('/api/documents',{headers:{Accept:'application/json'}});
+        if(!response.ok)throw new Error('Documents are temporarily unavailable.');
+        const data=await response.json();list.replaceChildren();
+        if(!Array.isArray(data.documents)||!data.documents.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='There are no public documents yet.';list.append(empty);return;}
+        data.documents.forEach(document=>{
+          if(!document||typeof document.id!=='string'||!/^[a-f0-9-]{36}$/.test(document.id))return;
+          const card=document.createElement('article');card.className='card';
+          const tag=document.createElement('span');tag.className='tag';tag.textContent='PDF';
+          const title=document.createElement('h2');title.textContent=document.title||document.name||'Document';
+          const description=document.createElement('p');description.textContent=document.description||'';
+          const download=document.createElement('a');download.className='download';download.href='/documents/'+encodeURIComponent(document.id);download.textContent='Download PDF';
+          card.append(tag,title,description,download);list.append(card);
+        });
+        if(!list.children.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='There are no public documents yet.';list.append(empty);}
+      }catch(error){list.replaceChildren();const unavailable=document.createElement('p');unavailable.className='empty';unavailable.textContent=error.message||'Documents are temporarily unavailable.';list.append(unavailable);}
+    })();
+  </script>
 </body>
 </html>`;
 }

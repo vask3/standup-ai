@@ -1,7 +1,7 @@
 // src/index.js
-import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicNews } from './admin.js';
+import { handleAdminRequest, handleNewsletterUnsubscribe, handlePublicDocuments, handlePublicNews } from './admin.js';
 import { authenticateRequest, authLogoutRedirect, authResponse, clearSessionCookie, handleAuthCallback, loginRedirect } from './auth.js';
-import { getDocument, renderDocument, renderPortal } from './documents.js';
+import { getDocument, renderDocument, renderPortal, renderPublicDocumentsPage } from './documents.js';
 import { MANAGE_HTML } from './manage.js';
 import { readSiteContent } from './site-content.js';
 
@@ -155,6 +155,8 @@ const HTML = `<!DOCTYPE html>
 
     /* Sections */
     section { padding: 104px 0; }
+    #mission { padding-bottom: 52px; }
+    #news { padding-top: 52px; }
     .eyebrow { color: var(--accent); }
     h2 {
       margin: 14px 0 0; max-width: 780px;
@@ -251,6 +253,8 @@ const HTML = `<!DOCTYPE html>
       h1 { font-size: clamp(52px, 13vw, 76px); }
       .lead { font-size: 16px; }
       section { padding: 76px 0; }
+      #mission { padding-bottom: 32px; }
+      #news { padding-top: 32px; }
       .row { grid-template-columns: 42px 1fr; gap: 8px 16px; padding: 24px 0; }
       .row h3 { font-size: 21px; }
       .row p { grid-column: 2; font-size: 14px; }
@@ -287,6 +291,7 @@ const HTML = `<!DOCTYPE html>
       <nav class="main" aria-label="Main navigation">
         <a href="#mission">Our purpose</a>
         <a href="#news">News</a>
+        <a href="/documents">Documents</a>
         <a href="#roadmap">Roadmap</a>
         <a href="#contribute">Get involved</a>
       </nav>
@@ -449,6 +454,7 @@ const HTML = `<!DOCTYPE html>
       <p>StandUp AI · Built on <a href="https://vasko.blog" target="_blank" rel="noopener">vasko.blog</a></p>
       <p class="disclaimer"><strong>Disclaimer:</strong> StandUp AI provides educational and civic information only and does not constitute formal legal advice. Always consult a parent, trusted adult, or qualified legal professional for serious legal matters.</p>
       <a href="/in">Team workspace</a>
+      <a href="/documents">Public documents</a>
       <p>© 2026–2027 StandUp AI. 100% Free &amp; Youth-Led.</p>
     </div>
   </footer>
@@ -733,6 +739,23 @@ export default {
 
     if (url.pathname === '/newsletter/unsubscribe') {
       return handleNewsletterUnsubscribe(request, env);
+    }
+
+    if (url.pathname === '/documents' && (request.method === 'GET' || request.method === 'HEAD')) {
+      return new Response(request.method === 'HEAD' ? null : renderPublicDocumentsPage(), {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=60',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        },
+      });
+    }
+
+    if (url.pathname === '/api/documents' || url.pathname.startsWith('/documents/')) {
+      return handlePublicDocuments(request, env);
     }
 
     if (url.pathname === '/api/news' || url.pathname.startsWith('/news-media/') || url.pathname.startsWith('/news-documents/')) {

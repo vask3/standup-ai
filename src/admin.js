@@ -11,7 +11,7 @@ const RESEND_BATCH_SIZE = 100;
 const MAX_NEWSLETTER_RECIPIENTS = 1000;
 const MAIL_BODY_LIMIT = 30000;
 const SPONSOR_SIGNATURE_TEXT = 'Vasil Terziev\nFounder of StandupAI\nvasko@vasko.blog';
-const SPONSOR_SIGNATURE_HTML = '<p style="margin-top:24px">Vasil Terziev<br>Founder of StandupAI<br><a href="mailto:vasko@vasko.blog">vasko@vasko.blog</a></p>';
+const SPONSOR_SIGNATURE_HTML = '<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px;border-collapse:collapse;font-family:Arial,sans-serif"><tr><td style="padding:14px 16px;background:#3B82F6;color:#F8FAFC;font-size:20px;font-weight:bold;vertical-align:middle">S</td><td style="padding:12px 16px;background:#131A2A;color:#F8FAFC;border-left:3px solid #A3E635"><strong style="font-size:15px">Vasil Terziev</strong><br><span style="font-size:13px;color:#CBD5E1">Founder of StandupAI</span><br><a href="mailto:vasko@vasko.blog" style="font-size:13px;color:#A3E635;text-decoration:none">vasko@vasko.blog</a></td></tr></table>';
 
 export const ADMIN_HTML = `<!doctype html>
 <html lang="en">
@@ -175,6 +175,8 @@ export async function handleAdminRequest(request, env, actor) {
   if (path === '/api/admin/news/expand' && method === 'POST') return expandNews(request, env);
   if (path === '/api/admin/image' && method === 'POST') return uploadImage(request, env, actor);
   if (path === '/api/admin/document' && method === 'POST') return uploadDocument(request, env, actor);
+  if (path === '/api/admin/documents' && method === 'GET') return json({ documents: await listPublicDocuments(env) });
+  if (path === '/api/admin/documents' && method === 'POST') return createPublicDocument(request, env, actor);
   if (path === '/api/admin/newsletter/recipients' && method === 'GET') return getNewsletterRecipientCount(env);
   if (path === '/api/admin/newsletter' && method === 'POST') return sendNewsletter(request, env, actor);
   if (path === '/api/admin/sponsor-email' && method === 'POST') return sendSponsorEmail(request, env, actor);
@@ -202,6 +204,8 @@ export async function handleAdminRequest(request, env, actor) {
 
   const reportMatch = path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
   if (reportMatch && method === 'PATCH') return updateReport(reportMatch[1], request, env, actor);
+  const publicDocumentMatch = path.match(/^\/api\/admin\/documents\/([a-f0-9-]+)$/);
+  if (publicDocumentMatch && method === 'DELETE') return deletePublicDocument(publicDocumentMatch[1], env, actor);
   return json({ error: 'Not found' }, 404);
 }
 
@@ -644,23 +648,40 @@ export async function handlePublicNews(request, env) {
   }
   const documentMatch = url.pathname.match(/^\/news-documents\/([a-f0-9-]+)$/);
   if (documentMatch && request.method === 'GET') {
-    const stored = await env.KV.get(`news:document:${documentMatch[1]}`);
-    if (!stored) return new Response('Not found', { status: 404 });
-    const publishedPosts = await listNews(env, false);
-    const isPublished = publishedPosts.some(post => (post.documents || []).some(document => document.id === documentMatch[1]));
-    if (!isPublished) return new Response('Not found', { status: 404 });
-    const document = JSON.parse(stored);
-    const fallbackName = document.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-    return new Response(decodeBase64(document.base64), {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="${fallbackName}"; filename*=UTF-8''${encodeURIComponent(document.name)}`,
-        'Cache-Control': 'public, max-age=86400, immutable',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return servePublicDocument(documentMatch[1], env);
   }
   return json({ error: 'Not found' }, 404);
+}
+
+export async function handlePublicDocuments(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === '/api/documents' && request.method === 'GET') {
+    return json({ documents: await listPublicDocuments(env) }, 200, { 'Cache-Control': 'public, max-age=60' });
+  }
+  const documentMatch = url.pathname.match(/^\/documents\/([a-f0-9-]+)$/);
+  if (documentMatch && request.method === 'GET') return servePublicDocument(documentMatch[1], env);
+  return json({ error: 'Not found' }, 404);
+}
+
+async function servePublicDocument(id, env) {
+  const stored = await env.KV.get(`news:document:${id}`);
+  if (!stored) return new Response('Not found', { status: 404 });
+  const listedPublicly = await env.KV.get(`documents:public:${id}`);
+  if (!listedPublicly) {
+    const publishedPosts = await listNews(env, false);
+    const attachedToPublishedNews = publishedPosts.some(post => (post.documents || []).some(document => document.id === id));
+    if (!attachedToPublishedNews) return new Response('Not found', { status: 404 });
+  }
+  const document = JSON.parse(stored);
+  const fallbackName = document.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return new Response(decodeBase64(document.base64), {
+    headers: {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${fallbackName}"; filename*=UTF-8''${encodeURIComponent(document.name)}`,
+      'Cache-Control': 'public, max-age=86400, immutable',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
 }
 
 async function createNews(request, env, actor) {
@@ -806,6 +827,55 @@ async function uploadDocument(request, env, actor) {
   await env.KV.put(`news:document:${id}`, JSON.stringify({ contentType: 'application/pdf', name, size: bytes.length, base64: encodeBase64(bytes) }));
   await writeAudit(env, actor, 'news.document_uploaded', `Uploaded news document "${name}" (${id})`);
   return json({ id, name }, 201);
+}
+
+async function createPublicDocument(request, env, actor) {
+  if (Number(request.headers.get('Content-Length') || 0) > MAX_DOCUMENT_UPLOAD_BYTES) {
+    return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return json({ error: 'Choose a PDF document to publish.' }, 400);
+  }
+  const title = typeof form.get('title') === 'string' ? form.get('title').trim() : '';
+  const description = typeof form.get('description') === 'string' ? form.get('description').trim() : '';
+  const file = form.get('document');
+  if (!title || title.length > 120 || description.length > 500) {
+    return json({ error: 'Add a title (up to 120 characters) and a description (up to 500 characters).' }, 400);
+  }
+  if (!(file instanceof File) || file.size === 0) return json({ error: 'Choose a valid PDF document.' }, 400);
+  if (file.size > MAX_DOCUMENT_BYTES) return json({ error: 'PDF documents must be smaller than 4 MB.' }, 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (file.type !== 'application/pdf' || !isPdf(bytes)) {
+    return json({ error: 'Upload a valid PDF document.' }, 400);
+  }
+  const id = crypto.randomUUID();
+  const name = sanitizeFilename(file.name);
+  const createdAt = new Date().toISOString();
+  const document = { id, title, description, name, size: bytes.length, createdAt };
+  await env.KV.put(`news:document:${id}`, JSON.stringify({ contentType: 'application/pdf', name, size: bytes.length, createdAt, base64: encodeBase64(bytes) }));
+  await env.KV.put(`documents:public:${id}`, JSON.stringify(document));
+  await writeAudit(env, actor, 'document.published', `Published public document "${title}" (${id})`);
+  return json({ document }, 201);
+}
+
+async function listPublicDocuments(env) {
+  return listRecords(env, 'documents:public:');
+}
+
+async function deletePublicDocument(id, env, actor) {
+  const key = `documents:public:${id}`;
+  const stored = await env.KV.get(key);
+  if (!stored) return json({ error: 'Document not found' }, 404);
+  const document = JSON.parse(stored);
+  await env.KV.delete(key);
+  const posts = await listNews(env, true);
+  const stillAttached = posts.some(post => (post.documents || []).some(item => item.id === id));
+  if (!stillAttached) await env.KV.delete(`news:document:${id}`);
+  await writeAudit(env, actor, 'document.unpublished', `Removed public document "${document.title}" (${id})`);
+  return json({ deleted: true });
 }
 
 function isPdf(bytes) {

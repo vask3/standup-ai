@@ -87,7 +87,13 @@ test('owners and managers can manage private content and reports; members cannot
   assert.ok(entries.some(entry => entry.action === 'report.status_updated'));
 
   projectRole = 'manager';
-  assert.equal((await worker.fetch(request('/in/manage'), env)).status, 200);
+  const managementPage = await worker.fetch(request('/in/manage'), env);
+  assert.equal(managementPage.status, 200);
+  const managementHtml = await managementPage.text();
+  assert.match(managementHtml, /overflow-x:auto/);
+  assert.match(managementHtml, /input\[type=email\]/);
+  assert.match(managementHtml, /id="publicDocumentForm"/);
+  assert.match(managementHtml, /max-width:600px/);
   projectRole = 'member';
   assert.equal((await worker.fetch(request('/in/manage'), env)).status, 403);
   assert.equal((await worker.fetch(request('/in/api/admin/reports'), env)).status, 403);
