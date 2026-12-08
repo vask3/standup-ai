@@ -27,6 +27,7 @@ export async function verifyProjectToken(token) {
     const url = new URL('/api/verify', AUTH_ORIGIN);
     url.searchParams.set('project', PROJECT);
     response = await fetch(url, {
+      cache: 'no-store',
       headers: { Authorization: `Bearer ${token}` },
     });
   } catch (error) {
