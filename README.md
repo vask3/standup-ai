@@ -27,6 +27,10 @@ the fixed Vasil Terziev signature. Both email actions and document uploads are
 recorded in the internal change log. Review the recipient count and message
 carefully before confirming a send.
 
+The Wrangler Preview configuration currently uses the production KV namespace,
+as explicitly approved for this project. Changes made to news, waitlist records,
+or other KV data from a Preview deployment will affect production data.
+
 The internal news editor can optionally expand a draft with OpenRouter's free
 model router. Set the API key as a Cloudflare Worker secret with
 `npx wrangler secret put OPENROUTER_API_KEY`. The default model is
