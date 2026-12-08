@@ -1,5 +1,6 @@
 // src/index.js
 import { ADMIN_HTML, handleAdminRequest, handlePublicNews } from './admin.js';
+import { getDocument, renderDocument } from './documents.js';
 
 /**
  * StandUp AI — Cloudflare Worker
@@ -441,6 +442,11 @@ const HTML = `<!DOCTYPE html>
     <div class="wrap">
       <p>StandUp AI · Built on <a href="https://vasko.blog" target="_blank" rel="noopener">vasko.blog</a></p>
       <p class="disclaimer"><strong>Disclaimer:</strong> StandUp AI provides educational and civic information only and does not constitute formal legal advice. Always consult a parent, trusted adult, or qualified legal professional for serious legal matters.</p>
+      <nav aria-label="Project documents">
+        <a href="/documents/business-continuity">Business continuity</a> ·
+        <a href="/documents/code-of-conduct">Code of conduct</a> ·
+        <a href="/documents/decision-log">Decision log</a>
+      </nav>
       <p>© 2026–2027 StandUp AI. 100% Free &amp; Youth-Led.</p>
     </div>
   </footer>
@@ -589,6 +595,22 @@ export default {
           'Referrer-Policy': 'no-referrer',
           'X-Frame-Options': 'DENY',
           'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+        },
+      });
+    }
+
+    const document = request.method === 'GET' || request.method === 'HEAD'
+      ? getDocument(url.pathname)
+      : null;
+    if (document) {
+      return new Response(request.method === 'HEAD' ? null : renderDocument(document), {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=300, stale-while-revalidate=600',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'strict-origin-when-cross-origin',
+          'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         },
       });
     }
