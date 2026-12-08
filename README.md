@@ -15,8 +15,8 @@ the `standup` project in `auth.vasko.blog`. Unauthenticated visitors are sent to
 the auth service; the Worker verifies the returned token with
 `/api/verify?project=standup`, then stores it in a Secure, HttpOnly cookie scoped
 to `/in`. The auth project must allow this exact callback:
-`https://standup.vasko.blog/auth/callback`. Owners, managers, and members with
-access to the project can view the documents.
+`https://standup.vasko.blog/auth/callback`. Only owners and managers can view
+the documents.
 
 Before sending welcome emails:
 

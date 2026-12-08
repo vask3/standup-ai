@@ -3,7 +3,7 @@ const SITE_ORIGIN = 'https://standup.vasko.blog';
 const PROJECT = 'standup';
 const SESSION_COOKIE = 'standup_session';
 const SESSION_SECONDS = 24 * 60 * 60;
-const PROJECT_ROLES = new Set(['owner', 'manager', 'member']);
+const PROJECT_ROLES = new Set(['owner', 'manager']);
 
 export function loginRedirect(clearCookie = false) {
   const loginUrl = new URL('/login', AUTH_ORIGIN);
