@@ -6,33 +6,36 @@ export const MANAGE_HTML = `<!doctype html>
   <meta name="robots" content="noindex,nofollow">
   <title>Site management — StandUp AI</title>
   <style>
-    :root{color-scheme:light;--paper:#f6f5f0;--ink:#1d2b24;--muted:#657168;--line:#dce1d8;--green:#2c5140;--accent:#c2573e;--white:#fffefa}
+    :root{color-scheme:dark;--paper:#0B0F19;--surface:#131A2A;--ink:#F8FAFC;--muted:#94A3B8;--line:#263248;--blue:#3B82F6;--lime:#A3E635;--white:#F8FAFC}
     *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
-    a{color:var(--green)}button,input,textarea,select{font:inherit}button{cursor:pointer}.shell{max-width:1100px;margin:auto;padding:28px 22px 72px}
+    a{color:var(--blue)}button,input,textarea,select{font:inherit}button{cursor:pointer}.shell{max-width:1100px;margin:auto;padding:28px 22px 72px}
     header{display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
     h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.04em;margin:28px 0 6px}h2{font-size:22px;margin:0 0 6px}
-    .muted,.help{color:var(--muted)}.help{font-size:13px;margin:4px 0 12px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}
-    .tabs a{padding:9px 13px;border:1px solid var(--line);border-radius:8px;background:var(--white);text-decoration:none;font-weight:650}
+    .muted,.help{color:var(--muted)}.help{font-size:13px;margin:4px 0 12px}.tabs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;margin:24px 0;padding:2px 0 8px}
+    .tabs a{flex:none;padding:9px 13px;border:1px solid var(--line);border-radius:8px;background:var(--surface);text-decoration:none;font-weight:650;white-space:nowrap}
     .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:18px}
-    .panel{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:22px;margin:0 0 18px}
+    .panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;margin:0 0 18px;min-width:0}
     label{display:block;font-size:13px;font-weight:700;margin:14px 0 5px}
-    input[type=text],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink)}
+    input[type=text],input[type=email],textarea,select{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#0F1625;color:var(--ink)}
+    input[type=file]{max-width:100%;color:var(--muted)}input[type=checkbox]{accent-color:var(--lime)}
     textarea{min-height:110px;resize:vertical}.row{display:flex;align-items:center;gap:9px}.row>*{flex:1}
-    .btn{border:1px solid var(--green);border-radius:8px;background:var(--green);color:white;padding:9px 13px;font-weight:700}
-    .btn.secondary{border-color:var(--line);background:var(--white);color:var(--ink)}.btn.danger{border-color:#e4c9c1;background:#fff8f5;color:#a23f32}
-    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.message{min-height:22px;font-size:13px;color:var(--muted)}.message.error{color:#a23f32}.message.success{color:#286448}
+    .btn{border:1px solid var(--lime);border-radius:8px;background:var(--lime);color:var(--paper);padding:10px 14px;font-weight:700;min-height:42px}
+    .btn.secondary{border-color:var(--line);background:var(--surface);color:var(--ink)}.btn.danger{border-color:#55323C;background:#211721;color:#FDA4AF}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:16px}.message{min-height:22px;font-size:13px;color:var(--muted)}.message.error{color:#FDA4AF}.message.success{color:var(--lime)}
     .item{border-top:1px solid var(--line);padding:13px 0}.item:first-child{margin-top:12px}.item-title{font-weight:700}.item p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
     .badge{display:inline-block;padding:2px 8px;border:1px solid var(--line);border-radius:99px;color:var(--muted);font-size:12px}
     .image-preview{display:block;max-width:240px;max-height:140px;margin-top:10px;border-radius:8px}.hidden{display:none!important}
-    .file-list{margin:8px 0;padding-left:22px;color:var(--muted);font-size:13px}.mail-preview{padding:16px;border:1px solid var(--line);border-radius:8px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}.danger-copy{color:#8f382e}
-    @media(max-width:600px){.shell{padding:18px 14px 56px}.panel{padding:17px}}
+    .file-list{margin:8px 0;padding-left:22px;color:var(--muted);font-size:13px}.mail-preview{padding:16px;border:1px solid var(--line);border-radius:8px;background:#0F1625;white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}.danger-copy{color:#FDA4AF}
+    .document-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:8px}
+    @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:600px){.shell{padding:16px 12px 48px}header{align-items:flex-start}.panel{padding:16px}.grid{gap:10px}.tabs{margin:16px -12px;padding:2px 12px 8px}.actions{gap:8px}.actions .btn,.document-actions .btn{flex:1 1 100%;min-height:46px}.panel input[type=text],.panel input[type=email],.panel textarea,.panel select{font-size:16px}.item{overflow-wrap:anywhere}}
   </style>
 </head>
 <body>
 <main class="shell">
   <header><a href="/in">← Internal workspace</a><form action="/in/logout" method="post"><button class="btn secondary">Sign out</button></form></header>
   <h1>Site management</h1><p class="muted">Changes are recorded with your account. Internal reports are visible only to authorized project managers.</p>
-  <nav class="tabs"><a href="#news">News</a><a href="#newsletter">Newsletter</a><a href="#sponsor-email">Sponsor email</a><a href="#content">Homepage &amp; roadmap</a><a href="#reports">Internal reports</a><a href="#audit">Change log</a></nav>
+  <nav class="tabs"><a href="#news">News</a><a href="#documents">Public documents</a><a href="#newsletter">Newsletter</a><a href="#sponsor-email">Sponsor email</a><a href="#content">Homepage &amp; roadmap</a><a href="#reports">Internal reports</a><a href="#audit">Change log</a></nav>
   <div class="grid">
     <section class="panel" id="news">
       <h2>News</h2><p class="help">Create, edit, publish, unpublish, or remove updates.</p>
@@ -44,11 +47,19 @@ export const MANAGE_HTML = `<!doctype html>
         <p class="help">Sends the headline, summary, and draft to OpenRouter. Review every suggestion; AI can make mistakes.</p>
         <label for="newsImage">Cover image (optional)</label><input id="newsImage" type="file" accept="image/jpeg,image/png,image/webp">
         <p class="help">JPG, PNG or WebP, resized in your browser and limited to 1 MB.</p><img id="imagePreview" class="image-preview hidden" alt="Cover preview">
-        <label for="newsDocuments">Documents (optional)</label><input id="newsDocuments" type="file" accept="application/pdf,.pdf" multiple>
-        <p class="help">Attach up to 5 PDF documents, 4 MB each. They appear as downloads inside the news item.</p><ul id="documentList" class="file-list"></ul>
         <label><input id="newsPublished" type="checkbox" checked> Published on the public homepage</label>
         <div class="actions"><button id="saveNews" class="btn">Publish update</button><button id="clearNews" type="reset" class="btn secondary">Clear</button></div><p id="newsMessage" class="message" aria-live="polite"></p>
       </form><div id="newsList"></div>
+    </section>
+    <section class="panel" id="documents">
+      <h2>Public documents</h2><p class="help">Upload PDFs for the public library at <a href="/documents" target="_blank" rel="noopener">/documents</a>. Each file can be up to 4 MB.</p>
+      <form id="publicDocumentForm">
+        <label for="publicDocumentTitle">Title</label><input id="publicDocumentTitle" type="text" maxlength="120" required>
+        <label for="publicDocumentDescription">Description (optional)</label><textarea id="publicDocumentDescription" maxlength="500"></textarea>
+        <label for="publicDocumentFile">PDF document</label><input id="publicDocumentFile" type="file" accept="application/pdf,.pdf" required>
+        <div class="actions"><button id="publishDocument" class="btn">Publish document</button></div><p id="documentMessage" class="message" aria-live="polite"></p>
+      </form>
+      <div id="publicDocumentList"></div>
     </section>
     <section class="panel" id="newsletter">
       <h2>Waitlist newsletter</h2><p class="help">One message per subscribed waitlist address. Unsubscribed addresses are skipped. The verified StandUp AI sender is used.</p>
@@ -62,7 +73,7 @@ export const MANAGE_HTML = `<!doctype html>
       </form>
     </section>
     <section class="panel" id="sponsor-email">
-      <h2>Email a sponsor</h2><p class="help">The message is sent from StandUp AI's verified sender, not your personal mailbox. A fixed signature is always appended.</p>
+      <h2>Email a sponsor</h2><p class="help">The message is sent from StandUp AI's verified sender, not your personal mailbox. A fixed text and visual signature is always appended.</p>
       <form id="sponsorForm">
         <label for="sponsorRecipient">Recipient email</label><input id="sponsorRecipient" type="email" maxlength="254" required>
         <label for="sponsorSubject">Subject</label><input id="sponsorSubject" type="text" maxlength="180" required>
@@ -105,7 +116,7 @@ export const MANAGE_HTML = `<!doctype html>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  let editingId = null, selectedImageId = null, selectedImage = null, selectedDocumentIds = [], selectedDocuments = [];
+  let editingId = null, selectedImageId = null, selectedImage = null, selectedDocumentIds = [];
   const api = async (path, options = {}) => {
     const headers = new Headers(options.headers || {});
     if (!(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
@@ -116,26 +127,9 @@ export const MANAGE_HTML = `<!doctype html>
     return data;
   };
   const message = (id, text, error = false) => { $(id).textContent = text; $(id).className = 'message' + (error ? ' error' : ' success'); };
-  const renderDocumentList = () => {
-    const list=$('documentList');list.replaceChildren();
-    selectedDocumentIds.forEach((document,index)=>{
-      const item=document.createElement('li'),remove=document.createElement('button');
-      item.append(document.createElement('span'));item.firstChild.textContent=document.name||document.id;
-      remove.type='button';remove.className='btn secondary';remove.textContent='Remove';
-      remove.addEventListener('click',()=>{selectedDocumentIds.splice(index,1);renderDocumentList();});
-      item.append(' ',remove);list.append(item);
-    });
-    selectedDocuments.forEach((file,index)=>{
-      const item=document.createElement('li'),remove=document.createElement('button');
-      item.append(document.createElement('span'));item.firstChild.textContent=file.name+' (ready to upload)';
-      remove.type='button';remove.className='btn secondary';remove.textContent='Remove';
-      remove.addEventListener('click',()=>{selectedDocuments.splice(index,1);renderDocumentList();});
-      item.append(' ',remove);list.append(item);
-    });
-  };
-  const clearNews = () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; selectedDocuments=[]; $('newsForm').reset(); $('newsPublished').checked = true; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden');renderDocumentList(); };
+  const clearNews = () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; $('newsForm').reset(); $('newsPublished').checked = true; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden'); };
 
-  $('newsForm').addEventListener('reset', () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; selectedDocuments=[]; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden');renderDocumentList(); });
+  $('newsForm').addEventListener('reset', () => { editingId = null; selectedImageId = null; selectedImage = null; selectedDocumentIds=[]; $('saveNews').textContent = 'Publish update'; $('imagePreview').classList.add('hidden'); });
   $('clearNews').addEventListener('click', clearNews);
   $('expandNews').addEventListener('click',async()=>{
     const button=$('expandNews');
@@ -158,17 +152,10 @@ export const MANAGE_HTML = `<!doctype html>
       $('imagePreview').src=URL.createObjectURL(selectedImage); $('imagePreview').classList.remove('hidden');
     } catch (error) { message('newsMessage',error.message,true); }
   });
-  $('newsDocuments').addEventListener('change',()=>{
-    selectedDocuments=Array.from($('newsDocuments').files||[]);
-    if(selectedDocumentIds.length+selectedDocuments.length>5){selectedDocuments=[];$('newsDocuments').value='';message('newsMessage','A news item can have up to 5 PDF documents.',true);}
-    else if(selectedDocuments.some(file=>file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf')||file.size>4*1024*1024)){selectedDocuments=[];$('newsDocuments').value='';message('newsMessage','Choose PDF files up to 4 MB each.',true);}
-    renderDocumentList();
-  });
   $('newsForm').addEventListener('submit',async event=>{
     event.preventDefault(); $('saveNews').disabled=true;
     try {
       if (selectedImage) { const form = new FormData(); form.append('image',selectedImage,'cover.webp'); selectedImageId=(await api('/in/api/admin/image',{method:'POST',body:form})).id; }
-      for(const file of [...selectedDocuments]){const form=new FormData();form.append('document',file,file.name);const uploaded=await api('/in/api/admin/document',{method:'POST',body:form});selectedDocumentIds.push({id:uploaded.id,name:uploaded.name});selectedDocuments=selectedDocuments.filter(item=>item!==file);renderDocumentList();}
       const payload={title:$('newsTitle').value,summary:$('newsSummary').value,body:$('newsBody').value,imageId:selectedImageId,documents:selectedDocumentIds.map(document=>document.id),published:$('newsPublished').checked};
       await api(editingId?'/in/api/admin/news/'+editingId:'/in/api/admin/news',{method:editingId?'PUT':'POST',body:JSON.stringify(payload)});
       clearNews(); message('newsMessage','Update saved.'); await loadNews();
@@ -182,10 +169,37 @@ export const MANAGE_HTML = `<!doctype html>
       const title=document.createElement('div');title.className='item-title';title.textContent=post.title;
       const meta=document.createElement('span');meta.className='badge';meta.textContent=post.published?'Published':'Draft';
       const edit=document.createElement('button');edit.type='button';edit.className='btn secondary';edit.textContent='Edit';
-      edit.addEventListener('click',()=>{editingId=post.id;$('newsTitle').value=post.title;$('newsSummary').value=post.summary;$('newsBody').value=post.body;$('newsPublished').checked=post.published;$('saveNews').textContent='Save changes';selectedImageId=post.imageId||null;selectedDocumentIds=post.documents||[];selectedDocuments=[];renderDocumentList();$('newsForm').scrollIntoView({behavior:'smooth'});});
+      edit.addEventListener('click',()=>{editingId=post.id;$('newsTitle').value=post.title;$('newsSummary').value=post.summary;$('newsBody').value=post.body;$('newsPublished').checked=post.published;$('saveNews').textContent='Save changes';selectedImageId=post.imageId||null;selectedDocumentIds=post.documents||[];$('newsForm').scrollIntoView({behavior:'smooth'});});
       const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='Delete';
       remove.addEventListener('click',async()=>{if(!confirm('Delete this update?'))return;try{await api('/in/api/admin/news/'+post.id,{method:'DELETE',body:'{}'});await loadNews();}catch(error){message('newsMessage',error.message,true);}});
       item.append(title,meta,edit,remove);list.append(item);
+    });
+  }
+  $('publicDocumentForm').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const file=$('publicDocumentFile').files[0];
+    if(!file||file.type!=='application/pdf'||!file.name.toLowerCase().endsWith('.pdf')){message('documentMessage','Choose a PDF document.',true);return;}
+    if(file.size>4*1024*1024){message('documentMessage','PDF documents must be smaller than 4 MB.',true);return;}
+    const button=$('publishDocument');button.disabled=true;message('documentMessage','Uploading document…');
+    try{
+      const form=new FormData();form.append('title',$('publicDocumentTitle').value);form.append('description',$('publicDocumentDescription').value);form.append('document',file,file.name);
+      await api('/in/api/admin/documents',{method:'POST',body:form});
+      $('publicDocumentForm').reset();message('documentMessage','Document published.');await loadPublicDocuments();
+    }catch(error){message('documentMessage',error.message,true);}
+    finally{button.disabled=false;}
+  });
+  async function loadPublicDocuments(){
+    const {documents}=await api('/in/api/admin/documents');const list=$('publicDocumentList');list.replaceChildren();
+    documents.forEach(document=>{
+      const item=document.createElement('article');item.className='item';
+      const title=document.createElement('div');title.className='item-title';title.textContent=document.title;
+      const detail=document.createElement('p');detail.textContent=document.description||document.name;
+      const meta=document.createElement('span');meta.className='badge';meta.textContent='PDF · '+new Date(document.createdAt).toLocaleDateString();
+      const actions=document.createElement('div');actions.className='document-actions';
+      const download=document.createElement('a');download.className='btn secondary';download.href='/documents/'+encodeURIComponent(document.id);download.textContent='Download PDF';download.target='_blank';download.rel='noopener';
+      const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='Remove from public library';
+      remove.addEventListener('click',async()=>{if(!confirm('Remove this document from the public library?'))return;try{await api('/in/api/admin/documents/'+document.id,{method:'DELETE',body:'{}'});await loadPublicDocuments();}catch(error){message('documentMessage',error.message,true);}});
+      actions.append(download,remove);item.append(title,detail,meta,actions);list.append(item);
     });
   }
   async function loadContent(){
@@ -247,7 +261,7 @@ export const MANAGE_HTML = `<!doctype html>
     const counts=await api('/in/api/admin/newsletter/recipients');
     $('newsletterCount').textContent=counts.recipients+' subscribed · '+counts.unsubscribed+' unsubscribed';
   }
-  Promise.all([loadNews(),loadContent(),loadReports(),loadAudit(),loadNewsletterRecipientCount()]).catch(error=>{console.error(error);for(const id of ['newsMessage','contentMessage','reportMessage'])message(id,error.message,true);});
+  Promise.all([loadNews(),loadPublicDocuments(),loadContent(),loadReports(),loadAudit(),loadNewsletterRecipientCount()]).catch(error=>{console.error(error);for(const id of ['newsMessage','documentMessage','contentMessage','reportMessage'])message(id,error.message,true);});
 })();
 </script>
 </body>
