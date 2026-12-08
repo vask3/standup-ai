@@ -507,11 +507,11 @@ const HTML = `<!DOCTYPE html>
           const body = document.createElement('p');
           body.textContent = post.body;
           story.append(readMore, body);
-          (post.documents || []).forEach(document => {
+          (post.documents || []).forEach(attachment => {
             const link = document.createElement('a');
-            link.href = '/news-documents/' + encodeURIComponent(document.id);
-            link.textContent = 'Download ' + document.name;
-            link.setAttribute('download', document.name);
+            link.href = '/news-documents/' + encodeURIComponent(attachment.id);
+            link.textContent = 'Download ' + attachment.name;
+            link.setAttribute('download', attachment.name);
             story.append(link);
           });
           copy.append(date, title, summary, story);

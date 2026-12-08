@@ -93,6 +93,8 @@ test('owners and managers can manage private content and reports; members cannot
   assert.match(managementHtml, /overflow-x:auto/);
   assert.match(managementHtml, /input\[type=email\]/);
   assert.match(managementHtml, /id="publicDocumentForm"/);
+  assert.match(managementHtml, /documents\.forEach\(documentRecord=>/);
+  assert.doesNotMatch(managementHtml, /documents\.forEach\(document=>/);
   assert.match(managementHtml, /max-width:600px/);
   projectRole = 'member';
   assert.equal((await worker.fetch(request('/in/manage'), env)).status, 403);

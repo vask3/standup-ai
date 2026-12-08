@@ -205,15 +205,15 @@ export const MANAGE_HTML = `<!doctype html>
   });
   async function loadPublicDocuments(){
     const {documents}=await api('/in/api/admin/documents');const list=$('publicDocumentList');list.replaceChildren();
-    documents.forEach(document=>{
+    documents.forEach(documentRecord=>{
       const item=document.createElement('article');item.className='item';
-      const title=document.createElement('div');title.className='item-title';title.textContent=document.title;
-      const detail=document.createElement('p');detail.textContent=document.description||document.name;
-      const meta=document.createElement('span');meta.className='badge';meta.textContent='PDF · '+new Date(document.createdAt).toLocaleDateString();
+      const title=document.createElement('div');title.className='item-title';title.textContent=documentRecord.title;
+      const detail=document.createElement('p');detail.textContent=documentRecord.description||documentRecord.name;
+      const meta=document.createElement('span');meta.className='badge';meta.textContent='PDF · '+new Date(documentRecord.createdAt).toLocaleDateString();
       const actions=document.createElement('div');actions.className='document-actions';
-      const download=document.createElement('a');download.className='btn secondary';download.href='/documents/'+encodeURIComponent(document.id);download.textContent='Download PDF';download.target='_blank';download.rel='noopener';
+      const download=document.createElement('a');download.className='btn secondary';download.href='/documents/'+encodeURIComponent(documentRecord.id);download.textContent='Download PDF';download.target='_blank';download.rel='noopener';
       const remove=document.createElement('button');remove.type='button';remove.className='btn danger';remove.textContent='Remove from public library';
-      remove.addEventListener('click',async()=>{if(!confirm('Remove this document from the public library?'))return;try{await api('/in/api/admin/documents/'+document.id,{method:'DELETE',body:'{}'});await loadPublicDocuments();}catch(error){message('documentMessage',error.message,true);}});
+      remove.addEventListener('click',async()=>{if(!confirm('Remove this document from the public library?'))return;try{await api('/in/api/admin/documents/'+documentRecord.id,{method:'DELETE',body:'{}'});await loadPublicDocuments();}catch(error){message('documentMessage',error.message,true);}});
       actions.append(download,remove);item.append(title,detail,meta,actions);list.append(item);
     });
   }

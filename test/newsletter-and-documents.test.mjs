@@ -197,6 +197,8 @@ test('public documents are listed, downloadable, and removable from the library'
   assert.match(pageHtml, /Documents &amp; resources/);
   assert.match(pageHtml, /<nav class="main" aria-label="Main navigation">[\s\S]*<a href="\/documents" aria-current="page">Documents<\/a>/);
   assert.match(pageHtml, /Bricolage\+Grotesque/);
+  assert.match(pageHtml, /data\.documents\.forEach\(documentRecord=>/);
+  assert.doesNotMatch(pageHtml, /data\.documents\.forEach\(document=>/);
 
   const invalid = new FormData();
   invalid.append('title', 'Invalid file');

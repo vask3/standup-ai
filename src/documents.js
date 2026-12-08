@@ -285,13 +285,13 @@ export function renderPublicDocumentsPage() {
         if(!response.ok)throw new Error('Documents are temporarily unavailable.');
         const data=await response.json();list.replaceChildren();
         if(!Array.isArray(data.documents)||!data.documents.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='There are no public documents yet.';list.append(empty);return;}
-        data.documents.forEach(document=>{
-          if(!document||typeof document.id!=='string'||!/^[a-f0-9-]{36}$/.test(document.id))return;
+        data.documents.forEach(documentRecord=>{
+          if(!documentRecord||typeof documentRecord.id!=='string'||!/^[a-f0-9-]{36}$/.test(documentRecord.id))return;
           const card=document.createElement('article');card.className='card';
           const tag=document.createElement('span');tag.className='tag';tag.textContent='PDF';
-          const title=document.createElement('h2');title.textContent=document.title||document.name||'Document';
-          const description=document.createElement('p');description.textContent=document.description||'';
-          const download=document.createElement('a');download.className='download';download.href='/documents/'+encodeURIComponent(document.id);download.textContent='Download PDF';
+          const title=document.createElement('h2');title.textContent=documentRecord.title||documentRecord.name||'Document';
+          const description=document.createElement('p');description.textContent=documentRecord.description||'';
+          const download=document.createElement('a');download.className='download';download.href='/documents/'+encodeURIComponent(documentRecord.id);download.textContent='Download PDF';
           card.append(tag,title,description,download);list.append(card);
         });
         if(!list.children.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='There are no public documents yet.';list.append(empty);}
