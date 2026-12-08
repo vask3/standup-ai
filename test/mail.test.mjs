@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker from '../src/index.js';
+import { handleMailApi } from '../src/mail.js';
 
 const TOKEN = 'eyJzdWIiOiJ1c2VyIn0=.c2lnbmF0dXJl';
 const MAIL_LOGIN_COOKIE = 'standup_mail_login=1';
@@ -162,4 +163,68 @@ test('mail API rejects header injection before opening an SMTP connection', asyn
   }), {});
   assert.equal(response.status, 400);
   assert.deepEqual(await response.json(), { error: 'Enter a valid recipient, subject, and message.' });
+});
+
+test('mail inbox falls back to POP3 when the IMAP socket cannot connect', async () => {
+  const commands = [];
+  const connections = [];
+  const transcript = [
+    '+OK ABV POP3 ready',
+    '+OK user accepted',
+    '+OK password accepted',
+    '+OK 1 message',
+    '1 200',
+    '.',
+    '+OK unique-id listing',
+    '1 unique-id-1',
+    '.',
+    '+OK message follows',
+    'From: sender@example.org',
+    'Subject: Hello',
+    'Date: Tue, 08 Dec 2026 10:00:00 +0000',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 7bit',
+    '',
+    'New update',
+    '.',
+    '+OK goodbye',
+    '',
+  ].join('\r\n');
+  const socket = {
+    readable: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(transcript));
+        controller.close();
+      },
+    }),
+    writable: new WritableStream({
+      write(chunk) { commands.push(new TextDecoder().decode(chunk)); },
+    }),
+    close: async () => {},
+  };
+  const response = await handleMailApi(new Request('https://standup.vasko.blog/mail/api/inbox', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'employee@standup.vasko.blog', password: 'mailbox-password' }),
+  }), { email: 'employee@standup.vasko.blog' }, {
+    async openSocket(hostname, port) {
+      connections.push([hostname, port]);
+      if (hostname === 'imap.abv.bg') throw new Error('connection refused');
+      return socket;
+    },
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(connections, [['imap.abv.bg', 993], ['pop3.abv.bg', 995]]);
+  assert.deepEqual(await response.json(), {
+    messages: [{
+      uid: 'pop3:dW5pcXVlLWlkLTE',
+      from: 'sender@example.org',
+      subject: 'Hello',
+      date: 'Tue, 08 Dec 2026 10:00:00 +0000',
+      preview: 'New update',
+    }],
+  });
+  assert.ok(commands.some(command => command.startsWith('TOP 1 12')));
+  assert.ok(!commands.some(command => command.startsWith('DELE ')));
 });
