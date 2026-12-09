@@ -37,8 +37,7 @@ export async function handleMailApi(request, user, { openSocket: socketFactory =
   }
 }
 
-export function renderMailPage(email = '') {
-  const safeEmail = escapeHtml(email);
+export function renderMailPage() {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -72,7 +71,7 @@ export function renderMailPage(email = '') {
     <h2>Connect your mailbox</h2>
     <p class="note">Each employee connects only their own ABV mailbox. The password stays in this browser session and is not saved by StandUp AI. The inbox refreshes while this page is open.</p>
     <form id="connectForm">
-      <div class="row"><div class="field"><label for="email">Mailbox</label><input id="email" type="email" autocomplete="username" required value="${safeEmail}" readonly></div>
+      <div class="row"><div class="field"><label for="email">Mailbox</label><input id="email" type="email" autocomplete="username" required></div>
       <div class="field"><label for="password">ABV password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"></div>
       <button class="btn" id="connectButton">Connect</button></div>
     </form><p id="connectStatus" class="status" role="status"></p>
@@ -96,7 +95,7 @@ export function renderMailPage(email = '') {
   let mailboxPassword = '';
   let refreshTimer;
   let busy = false;
-  const email = $('email').value;
+  let email = '';
   const setStatus = (id, text, error = false) => { $(id).textContent = text; $(id).classList.toggle('error', error); };
   async function api(path, body) {
     const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
@@ -172,11 +171,12 @@ export function renderMailPage(email = '') {
     $('messages').replaceChildren();
     $('messageDetail').classList.add('hidden');
     $('connectForm').reset();
-    $('email').value = email;
+    email = '';
     setStatus('connectStatus', 'Disconnected.');
   }
   $('connectForm').addEventListener('submit', async event => {
     event.preventDefault();
+    email = $('email').value.trim();
     const passwordInput = $('password');
     const password = passwordInput.value;
     passwordInput.value = '';

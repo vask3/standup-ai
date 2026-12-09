@@ -665,7 +665,7 @@ export default {
       if (auth.status !== 'authorized') {
         return authResponse('This account does not have access to StandUp staff email.', 403);
       }
-      return new Response(request.method === 'HEAD' ? null : renderMailPage(auth.user?.email || ''), {
+      return new Response(request.method === 'HEAD' ? null : renderMailPage(), {
         status: 200,
         headers: {
           'Content-Type': 'text/html; charset=utf-8',

@@ -45,6 +45,8 @@ test('mail page authenticates project members and serves a private inbox UI', as
   const html = await mail.text();
   assert.match(html, /Connect your mailbox/);
   assert.match(html, /Inbox updates every minute/);
+  assert.match(html, /<input id="email" type="email" autocomplete="username" required>/);
+  assert.doesNotMatch(html, /employee@standup\.vasko\.blog/);
 });
 
 test('mail login intent allows project members without granting internal workspace access', async t => {
