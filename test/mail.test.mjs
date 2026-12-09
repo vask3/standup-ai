@@ -115,6 +115,21 @@ test('mail API only allows the authenticated employee to connect their own mailb
   assert.deepEqual(await response.json(), { error: 'Use the ABV mailbox associated with your project account.' });
 });
 
+test('mail API maps the authenticated account to its project-domain ABV mailbox', async () => {
+  const response = await handleMailApi(new Request('https://standup.vasko.blog/mail/api/inbox', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'employee@standup.vasko.blog', password: 'mailbox-password' }),
+  }), { email: 'employee@abv.bg' }, {
+    async openSocket() {
+      throw new Error('test connection failure');
+    },
+  });
+
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /Could not connect to ABV inbox/);
+});
+
 test('mail API rejects unsafe message IDs before opening an IMAP connection', async t => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({

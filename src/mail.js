@@ -11,7 +11,7 @@ export async function handleMailApi(request, user, { openSocket: socketFactory =
   if (payload instanceof Response) return payload;
 
   const email = normalizeEmail(payload.email);
-  if (!email || email !== normalizeEmail(user?.email)) {
+  if (!email || email !== projectMailboxFor(user?.email)) {
     return json({ error: 'Use the ABV mailbox associated with your project account.' }, 403);
   }
   if (typeof payload.password !== 'string' || payload.password.length < 1 || payload.password.length > 512 || /[\r\n\0]/.test(payload.password)) {
@@ -786,6 +786,12 @@ function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
   const email = value.trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+}
+
+function projectMailboxFor(accountEmail) {
+  const email = normalizeEmail(accountEmail);
+  if (!email) return '';
+  return `${email.slice(0, email.lastIndexOf('@'))}@standup.vasko.blog`;
 }
 
 function encodeBase64(value) {
