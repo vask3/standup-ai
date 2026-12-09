@@ -5,14 +5,14 @@ const MAX_MESSAGES = 12;
 const MAX_MESSAGE_BYTES = 16_384;
 const MAX_BODY_LENGTH = 20_000;
 
-export async function handleMailApi(request, user, { openSocket: socketFactory = openSocket } = {}) {
+export async function handleMailApi(request, { openSocket: socketFactory = openSocket } = {}) {
   const path = new URL(request.url).pathname;
   const payload = await readPayload(request);
   if (payload instanceof Response) return payload;
 
   const email = normalizeEmail(payload.email);
-  if (!email || email !== projectMailboxFor(user?.email)) {
-    return json({ error: 'Use the ABV mailbox associated with your project account.' }, 403);
+  if (!email || !email.endsWith('@standup.vasko.blog')) {
+    return json({ error: 'Use an ABV mailbox ending in @standup.vasko.blog.' }, 403);
   }
   if (typeof payload.password !== 'string' || payload.password.length < 1 || payload.password.length > 512 || /[\r\n\0]/.test(payload.password)) {
     return json({ error: 'Enter a valid ABV mailbox password.' }, 400);
@@ -786,12 +786,6 @@ function normalizeEmail(value) {
   if (typeof value !== 'string') return '';
   const email = value.trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
-}
-
-function projectMailboxFor(accountEmail) {
-  const email = normalizeEmail(accountEmail);
-  if (!email) return '';
-  return `${email.slice(0, email.lastIndexOf('@'))}@standup.vasko.blog`;
 }
 
 function encodeBase64(value) {

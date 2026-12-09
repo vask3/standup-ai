@@ -94,7 +94,7 @@ test('mail API rejects cross-origin requests before authenticating', async () =>
   assert.deepEqual(await response.json(), { error: 'Invalid request origin' });
 });
 
-test('mail API only allows the authenticated employee to connect their own mailbox', async t => {
+test('mail API rejects mailboxes outside the project domain', async t => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json({
     valid: true,
@@ -109,18 +109,18 @@ test('mail API only allows the authenticated employee to connect their own mailb
       'Content-Type': 'application/json',
       Cookie: `standup_mail_session=${TOKEN}`,
     },
-    body: JSON.stringify({ email: 'other@standup.vasko.blog', password: 'not-a-real-password' }),
+    body: JSON.stringify({ email: 'other@abv.bg', password: 'not-a-real-password' }),
   }), {});
   assert.equal(response.status, 403);
-  assert.deepEqual(await response.json(), { error: 'Use the ABV mailbox associated with your project account.' });
+  assert.deepEqual(await response.json(), { error: 'Use an ABV mailbox ending in @standup.vasko.blog.' });
 });
 
-test('mail API maps the authenticated account to its project-domain ABV mailbox', async () => {
+test('mail API accepts a project-domain mailbox with a different username from the auth account', async () => {
   const response = await handleMailApi(new Request('https://standup.vasko.blog/mail/api/inbox', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'employee@standup.vasko.blog', password: 'mailbox-password' }),
-  }), { email: 'employee@abv.bg' }, {
+    body: JSON.stringify({ email: 'vasil@standup.vasko.blog', password: 'mailbox-password' }),
+  }), {
     async openSocket() {
       throw new Error('test connection failure');
     },
@@ -223,7 +223,7 @@ test('mail inbox falls back to POP3 when the IMAP socket cannot connect', async 
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: 'employee@standup.vasko.blog', password: 'mailbox-password' }),
-  }), { email: 'employee@standup.vasko.blog' }, {
+  }), {
     async openSocket(hostname, port) {
       connections.push([hostname, port]);
       if (hostname === 'imap.abv.bg') throw new Error('connection refused');

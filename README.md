@@ -17,8 +17,9 @@ The staff mail page is available at `https://standup.vasko.blog/mail`. Project
 members, managers, and owners authenticate through `auth.vasko.blog`, then
 connect their own ABV mailbox. The Worker reads the inbox over IMAP, falling
 back to POP3 if IMAP is unavailable, and sends plain-text messages over SMTP.
-It maps the signed-in account's username to the `@standup.vasko.blog` mailbox
-and only permits that associated address.
+It only permits ABV mailboxes in the `@standup.vasko.blog` domain. The signed-in
+project account is authorized separately, and ABV verifies the mailbox
+credentials.
 It lists the 12 latest inbox messages and opens text-only message content up to
 64 KB. Messages refresh every minute while the mail page is open. The ABV
 password is sent only over HTTPS/TLS, held in browser memory for that page

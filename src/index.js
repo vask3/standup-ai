@@ -653,7 +653,7 @@ export default {
         const error = status === 401 ? 'Authentication required' : status === 403 ? 'Mail access is not available for this account' : 'Authentication is temporarily unavailable';
         return json({ error }, status);
       }
-      return handleMailApi(request, auth.user);
+      return handleMailApi(request);
     }
 
     if (url.pathname === '/mail' && (request.method === 'GET' || request.method === 'HEAD')) {
