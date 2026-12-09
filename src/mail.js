@@ -71,7 +71,7 @@ export function renderMailPage() {
     <h2>Connect your mailbox</h2>
     <p class="note">Each employee connects only their own ABV mailbox. The password stays in this browser session and is not saved by StandUp AI. The inbox refreshes while this page is open.</p>
     <form id="connectForm">
-      <div class="row"><div class="field"><label for="email">Mailbox</label><input id="email" type="email" autocomplete="username" required></div>
+      <div class="row"><div class="field"><label for="email">Mailbox</label><input id="email" type="email" autocomplete="off" placeholder="name@standup.vasko.blog" required></div>
       <div class="field"><label for="password">ABV password</label><input id="password" type="password" autocomplete="current-password" required maxlength="512"></div>
       <button class="btn" id="connectButton">Connect</button></div>
     </form><p id="connectStatus" class="status" role="status"></p>
